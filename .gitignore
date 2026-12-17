@@ -1,0 +1,36 @@
+# Local secrets and environment configuration
+.env
+.env.*
+!.env.example
+**/secrets/
+*.pem
+*.key
+*.jks
+*.keystore
+secrets.properties
+
+# Python environments, caches, and logs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+logs/
+*.log
+
+# Android local state and generated outputs
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+*.hprof
+
+# Workspace-specific assistant and task metadata
+/.agents/
+/.vscode/tasks.json
+
+# Existing safety backup is not project source
+/agisnet_android_backup_20261217_0011/

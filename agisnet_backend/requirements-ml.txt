@@ -1,0 +1,6 @@
+# OPTIONAL machine-learning dependencies for the URL ML provider (Step 4).
+#
+# Intentionally EMPTY of packages. Exact pins must match the environment the model was trained in
+# (scikit-learn / numpy / pandas / joblib versions), which has not been verified yet.
+# They will be added, pinned, in the final Enhancement phase together with model verification.
+# The core backend (requirements.txt) never needs this file.

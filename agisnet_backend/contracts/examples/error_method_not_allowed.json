@@ -1,0 +1,16 @@
+{
+  "description": "Error `method_not_allowed`. Client action: Wrong HTTP method for this path (see the Allow header).",
+  "response": {
+    "body": {
+      "error": {
+        "code": "method_not_allowed",
+        "message": "Method not allowed.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {
+      "Allow": "GET, POST"
+    },
+    "status": 405
+  }
+}

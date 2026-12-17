@@ -1,0 +1,16 @@
+{
+  "description": "Error `busy`. Client action: The server is at capacity. Wait Retry-After seconds, then retry.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "busy",
+        "message": "The server is busy. Try again shortly.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {
+      "Retry-After": "2"
+    },
+    "status": 503
+  }
+}

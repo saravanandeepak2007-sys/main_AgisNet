@@ -1,0 +1,17 @@
+{
+  "description": "Error `empty_message`. Client action: Nothing readable to analyse. Ask the user for the message.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "empty_message",
+        "fields": [
+          "text"
+        ],
+        "message": "The message is empty.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 422
+  }
+}

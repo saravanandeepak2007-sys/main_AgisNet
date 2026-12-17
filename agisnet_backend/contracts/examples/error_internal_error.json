@@ -1,0 +1,14 @@
+{
+  "description": "Error `internal_error`. Client action: Unexpected server error; nothing was stored. Retry at most once after a short backoff, then show a neutral message.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "internal_error",
+        "message": "Something went wrong. Nothing was stored.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 500
+  }
+}

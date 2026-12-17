@@ -1,0 +1,143 @@
+{
+  "description": "A link that a threat-intelligence source lists: High risk. The link itself is masked in any shared form.",
+  "request": {
+    "body": {
+      "kind": "sms",
+      "text": "Your parcel is held. Pay the fee at http://parcel-fee-check.top/pay to release it"
+    },
+    "headers": {
+      "Authorization": "Bearer <token>",
+      "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/v1/analyze"
+  },
+  "response": {
+    "body": {
+      "caps_applied": [],
+      "category_scores": {
+        "phishing": 93
+      },
+      "confidence": 0.75,
+      "confidence_level": "high",
+      "contract_version": "1.0",
+      "coverage": {
+        "answered": [
+          "web_risk",
+          "urlhaus",
+          "message_rules"
+        ],
+        "by_group": {
+          "ml": 0.0,
+          "rules": 1.0,
+          "threat_intel": 0.529
+        },
+        "failed": {
+          "url_ml": "not_configured",
+          "urlscan": "not_configured",
+          "virustotal": "unknown"
+        },
+        "missing": [],
+        "not_applicable": [
+          "text_ml"
+        ],
+        "value": 0.596
+      },
+      "floors_applied": [
+        "WEB_RISK_LISTED>=65"
+      ],
+      "low_risk_assurance": null,
+      "primary_category": "phishing",
+      "provider_statuses": [
+        {
+          "detail": "web_risk_match",
+          "latency_ms": null,
+          "provider": "web_risk",
+          "verdict": "listed"
+        },
+        {
+          "detail": "vt_url_not_found",
+          "latency_ms": null,
+          "provider": "virustotal",
+          "verdict": "unknown"
+        },
+        {
+          "detail": "urlhaus_no_results",
+          "latency_ms": null,
+          "provider": "urlhaus",
+          "verdict": "not_listed"
+        },
+        {
+          "detail": "urlscan_submit_disabled",
+          "latency_ms": null,
+          "provider": "urlscan",
+          "verdict": "not_configured"
+        },
+        {
+          "detail": "url_ml_disabled",
+          "latency_ms": null,
+          "provider": "url_ml",
+          "verdict": "not_configured"
+        },
+        {
+          "detail": "rules_matched",
+          "latency_ms": null,
+          "provider": "message_rules",
+          "verdict": "suspicious"
+        }
+      ],
+      "reasons": [
+        {
+          "category": "phishing",
+          "code": "WEB_RISK_LISTED",
+          "message": "Google's Web Risk list flags this link as dangerous (for example phishing or malware).",
+          "severity": "risk",
+          "source": "web_risk",
+          "title": "Link flagged by Google"
+        },
+        {
+          "category": "phishing",
+          "code": "DELIVERY_FEE_SCAM",
+          "message": "The message claims a parcel is held and asks for a small fee or details.",
+          "severity": "warning",
+          "source": "message_rules",
+          "title": "Delivery fee request"
+        },
+        {
+          "category": null,
+          "code": "PROVIDER_UNKNOWN",
+          "message": "One security check could not decide. This is not a clean result.",
+          "severity": "warning",
+          "source": "virustotal",
+          "title": "A check gave no clear answer (virustotal)"
+        },
+        {
+          "category": null,
+          "code": "PROVIDER_NOT_CONFIGURED",
+          "message": "One security check is not configured on this server, so it was not used.",
+          "severity": "info",
+          "source": "urlscan",
+          "title": "A check is not set up (urlscan)"
+        },
+        {
+          "category": null,
+          "code": "PROVIDER_NOT_CONFIGURED",
+          "message": "One security check is not configured on this server, so it was not used.",
+          "severity": "info",
+          "source": "url_ml",
+          "title": "A check is not set up (url_ml)"
+        }
+      ],
+      "recommended_actions": [
+        "Do not open the link.",
+        "Track parcels only on the courier's official app or site.",
+        "Do not click links, reply, or share any codes or details. Delete or report the message.",
+        "If you already acted on it, contact your bank immediately and change affected passwords."
+      ],
+      "risk_level": "high",
+      "risk_score": 93,
+      "summary": "High risk: this shows strong signs of phishing. Confidence is high (3 of 6 checks completed)."
+    },
+    "status": 200
+  }
+}

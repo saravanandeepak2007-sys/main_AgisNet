@@ -1,0 +1,14 @@
+{
+  "description": "Error `payload_too_large`. Client action: The whole request exceeds `max_request_bytes`. Send less.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "payload_too_large",
+        "message": "The request is larger than this server accepts.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 413
+  }
+}

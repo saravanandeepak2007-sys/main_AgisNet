@@ -1,0 +1,14 @@
+{
+  "description": "Error `http_error`. Client action: Any other HTTP error status. Treat as a failed check, never as safe.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "http_error",
+        "message": "The request could not be processed.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 400
+  }
+}

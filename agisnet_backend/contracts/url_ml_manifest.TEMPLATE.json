@@ -1,0 +1,19 @@
+{
+  "_comment": "TEMPLATE ONLY. Every value is a placeholder, so this file must FAIL validation. Copy to model_manifest.json inside the model folder during the Enhancement phase, fill it from the REAL training project, review it, then record sha256 of that file outside the folder.",
+  "schema_version": "1",
+  "model_id": "REPLACE_ME",
+  "model_version": "REPLACE_ME",
+  "model_type": "random_forest",
+  "artifact": {"filename": "REPLACE_ME.joblib", "sha256": "REPLACE_WITH_64_HEX"},
+  "feature_spec": {"filename": "REPLACE_ME_feature_spec.json", "sha256": "REPLACE_WITH_64_HEX"},
+  "extractor_source": {"filename": "extract_url_features.py", "sha256": "REPLACE_WITH_64_HEX"},
+  "scaler": null,
+  "feature_names": ["REPLACE_WITH_FEATURES_IN_TRAINING_ORDER"],
+  "class_order": ["REPLACE_0", "REPLACE_1"],
+  "phishing_class": "REPLACE_WITH_ONE_OF_CLASS_ORDER",
+  "input_view": "sanitised_url",
+  "decision_threshold": 0.5,
+  "training_environment": {"python": "REPLACE", "scikit_learn": "REPLACE", "numpy": "REPLACE", "joblib": "REPLACE"},
+  "provenance": {"source_project": "REPLACE", "trained_on_summary": "REPLACE", "reviewed_by": "REPLACE", "reviewed_on": "1970-01-01", "review_notes": null},
+  "approval": "unapproved"
+}

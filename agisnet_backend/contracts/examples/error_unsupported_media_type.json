@@ -1,0 +1,14 @@
+{
+  "description": "Error `unsupported_media_type`. Client action: Send Content-Type: application/json.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "unsupported_media_type",
+        "message": "Send the request as application/json.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 415
+  }
+}

@@ -1,0 +1,904 @@
+{
+  "components": {
+    "schemas": {
+      "AnalysisResult": {
+        "additionalProperties": false,
+        "description": "The single object every later layer (API, Android) will consume.",
+        "properties": {
+          "caps_applied": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Caps Applied",
+            "type": "array"
+          },
+          "category_scores": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/RiskCategory"
+            },
+            "title": "Category Scores",
+            "type": "object"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "confidence_level": {
+            "$ref": "#/components/schemas/ConfidenceLevel"
+          },
+          "contract_version": {
+            "default": "1.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/CoverageReport"
+          },
+          "floors_applied": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Floors Applied",
+            "type": "array"
+          },
+          "low_risk_assurance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for LOW results: none | limited | reasonable. Never 'safe'.",
+            "title": "Low Risk Assurance"
+          },
+          "primary_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderStatus"
+            },
+            "title": "Provider Statuses",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "recommended_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recommended Actions",
+            "type": "array"
+          },
+          "risk_level": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "risk_score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Risk Score",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "risk_score",
+          "risk_level",
+          "confidence",
+          "confidence_level",
+          "coverage",
+          "summary"
+        ],
+        "title": "AnalysisResult",
+        "type": "object"
+      },
+      "AnalyzeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "sms",
+            "enum": [
+              "sms",
+              "email",
+              "text"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "sender": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional sender id/number; used in memory only",
+            "title": "Sender"
+          },
+          "text": {
+            "description": "The message to check. Never stored or logged.",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "AnalyzeRequest",
+        "type": "object"
+      },
+      "ConfidenceLevel": {
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "title": "ConfidenceLevel",
+        "type": "string"
+      },
+      "CoverageReport": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "items": {
+              "$ref": "#/components/schemas/SignalSource"
+            },
+            "title": "Answered",
+            "type": "array"
+          },
+          "by_group": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "By Group",
+            "type": "object"
+          },
+          "failed": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "source -> failure verdict",
+            "title": "Failed",
+            "type": "object"
+          },
+          "missing": {
+            "description": "expected but no status supplied",
+            "items": {
+              "$ref": "#/components/schemas/SignalSource"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "not_applicable": {
+            "items": {
+              "$ref": "#/components/schemas/SignalSource"
+            },
+            "title": "Not Applicable",
+            "type": "array"
+          },
+          "value": {
+            "description": "Weighted share of applicable checks that answered",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "CoverageReport",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "description": "Stable machine-readable code. Clients must tolerate unknown codes.",
+            "title": "Code",
+            "type": "string"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for 4xx validation errors: names of the offending request fields",
+            "title": "Fields"
+          },
+          "message": {
+            "description": "Static human-readable text. Never contains user input. Do not parse it.",
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Server-generated id, also in the x-request-id header. Quote it when reporting a problem.",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "ProviderStatus": {
+        "additionalProperties": false,
+        "description": "Outcome of asking one source. Failure statuses are *missing information*, never 'clean'.",
+        "properties": {
+          "detail": {
+            "default": "",
+            "description": "Non-sensitive status note, e.g. http_503",
+            "maxLength": 120,
+            "title": "Detail",
+            "type": "string"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "maximum": 3600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/SignalSource"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/ProviderVerdict"
+          }
+        },
+        "required": [
+          "provider",
+          "verdict"
+        ],
+        "title": "ProviderStatus",
+        "type": "object"
+      },
+      "ProviderVerdict": {
+        "description": "What a check source actually told us. Only the first four are real answers.\n\nCLEAN       the source actively analysed the item and found nothing harmful\nNOT_LISTED  the item is simply absent from a blocklist (weak negative evidence, NOT proof of safety)\nLISTED      the source flags the item as harmful        (always paired with a Signal)\nSUSPICIOUS  the source flags the item as possibly harmful (always paired with a Signal)\neverything else is a FAILURE to answer and is never treated as CLEAN.",
+        "enum": [
+          "listed",
+          "suspicious",
+          "clean",
+          "not_listed",
+          "unknown",
+          "error",
+          "timeout",
+          "rate_limited",
+          "unavailable",
+          "not_configured",
+          "skipped_privacy"
+        ],
+        "title": "ProviderVerdict",
+        "type": "string"
+      },
+      "Reason": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignalSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "title",
+          "message"
+        ],
+        "title": "Reason",
+        "type": "object"
+      },
+      "RiskCategory": {
+        "enum": [
+          "phishing",
+          "malicious_url",
+          "otp_scam",
+          "financial_fraud",
+          "impersonation",
+          "spam"
+        ],
+        "title": "RiskCategory",
+        "type": "string"
+      },
+      "RiskLevel": {
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "title": "RiskLevel",
+        "type": "string"
+      },
+      "Severity": {
+        "enum": [
+          "info",
+          "warning",
+          "risk"
+        ],
+        "title": "Severity",
+        "type": "string"
+      },
+      "SignalSource": {
+        "enum": [
+          "web_risk",
+          "virustotal",
+          "urlhaus",
+          "urlscan",
+          "url_ml",
+          "message_rules",
+          "text_ml"
+        ],
+        "title": "SignalSource",
+        "type": "string"
+      },
+      "StatusResponse": {
+        "properties": {
+          "api_version": {
+            "title": "Api Version",
+            "type": "string"
+          },
+          "contract_version": {
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "max_message_chars": {
+            "title": "Max Message Chars",
+            "type": "integer"
+          },
+          "max_request_bytes": {
+            "title": "Max Request Bytes",
+            "type": "integer"
+          },
+          "max_urls_per_message": {
+            "title": "Max Urls Per Message",
+            "type": "integer"
+          },
+          "providers_configured": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Which external checks the server has credentials for. No keys, no values.",
+            "title": "Providers Configured",
+            "type": "object"
+          },
+          "rate_limit_per_minute": {
+            "title": "Rate Limit Per Minute",
+            "type": "integer"
+          },
+          "url_ml": {
+            "$ref": "#/components/schemas/UrlMlPublic"
+          },
+          "url_ml_enabled": {
+            "const": false,
+            "description": "Deprecated alias of url_ml.enabled, kept for compatibility. Always false.",
+            "title": "Url Ml Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "api_version",
+          "contract_version",
+          "providers_configured",
+          "url_ml_enabled",
+          "url_ml",
+          "max_message_chars",
+          "max_urls_per_message",
+          "max_request_bytes",
+          "rate_limit_per_minute"
+        ],
+        "title": "StatusResponse",
+        "type": "object"
+      },
+      "UrlMlPublic": {
+        "properties": {
+          "enabled": {
+            "const": false,
+            "description": "Always false in this build: no URL model is verified or loaded.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "disabled = switched off in server configuration; unavailable = switched on but no verified model is wired in",
+            "enum": [
+              "disabled",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "state"
+        ],
+        "title": "UrlMlPublic",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "description": "App token issued by the backend operator (agt1.<install_id>.<expiry>.<signature>). Send as 'Authorization: Bearer <token>'.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Message-risk analysis for the AgisNet Android app. The analysis response is the AgisNet AnalysisResult contract. A risk score is NOT a probability and a LOW result is never a guarantee of safety. A check that failed or did not run is reported as such and is never treated as clean. Messages and URLs are processed in memory and never stored or logged.",
+    "title": "AgisNet API",
+    "version": "1.0.0",
+    "x-api-version": "1",
+    "x-contract-version": "1.0",
+    "x-versioning": "Major version in the URL. Within v1 only additive changes. Clients ignore unknown response fields and tolerate unknown enum values. Requests are strict."
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/analyze": {
+      "post": {
+        "operationId": "analyze_v1_analyze_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Malformed Content-Length (invalid_request)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Missing, invalid, expired or revoked token (unauthorized)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Body or message too large (payload_too_large, message_too_long)"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not application/json (unsupported_media_type)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid or empty request (invalid_request, empty_message)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited; honour Retry-After (rate_limited)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected error (internal_error)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Busy or not ready; honour Retry-After when present (busy, auth_not_configured)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Analyze"
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "operationId": "status_v1_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Missing, invalid, expired or revoked token (unauthorized)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited; honour Retry-After (rate_limited)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Busy or not ready; honour Retry-After when present (busy, auth_not_configured)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Status"
+      }
+    }
+  },
+  "x-agisnet-client-guidance": {
+    "analysis_is_idempotent": true,
+    "backoff": {
+      "base_seconds": 1,
+      "cap_seconds": 30,
+      "honour_retry_after": true,
+      "jitter": true
+    },
+    "connect_timeout_seconds": 5,
+    "max_retries": 2,
+    "never": [
+      "log or persist the message text",
+      "log the token",
+      "treat a failed or missing check as safe"
+    ],
+    "read_timeout_seconds": 15,
+    "retry_on": [
+      "rate_limited",
+      "busy",
+      "auth_not_configured",
+      "internal_error",
+      "network error",
+      "timeout"
+    ]
+  },
+  "x-agisnet-enums": {
+    "confidence_level": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "low_risk_assurance": [
+      "none",
+      "limited",
+      "reasonable"
+    ],
+    "message_kind": [
+      "sms",
+      "email",
+      "text"
+    ],
+    "provider_verdict": [
+      "listed",
+      "suspicious",
+      "clean",
+      "not_listed",
+      "unknown",
+      "error",
+      "timeout",
+      "rate_limited",
+      "unavailable",
+      "not_configured",
+      "skipped_privacy"
+    ],
+    "risk_category": [
+      "phishing",
+      "malicious_url",
+      "otp_scam",
+      "financial_fraud",
+      "impersonation",
+      "spam"
+    ],
+    "risk_level": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "severity": [
+      "info",
+      "warning",
+      "risk"
+    ],
+    "signal_source": [
+      "web_risk",
+      "virustotal",
+      "urlhaus",
+      "urlscan",
+      "url_ml",
+      "message_rules",
+      "text_ml"
+    ]
+  },
+  "x-agisnet-error-codes": {
+    "auth_not_configured": {
+      "client_action": "The server is not ready for requests. Retry later with backoff; this is not the user's fault.",
+      "code": "auth_not_configured",
+      "retry_after_header": false,
+      "retryable": true,
+      "statuses": [
+        503
+      ]
+    },
+    "busy": {
+      "client_action": "The server is at capacity. Wait Retry-After seconds, then retry.",
+      "code": "busy",
+      "retry_after_header": true,
+      "retryable": true,
+      "statuses": [
+        503
+      ]
+    },
+    "empty_message": {
+      "client_action": "Nothing readable to analyse. Ask the user for the message.",
+      "code": "empty_message",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": [
+        422
+      ]
+    },
+    "http_error": {
+      "client_action": "Any other HTTP error status. Treat as a failed check, never as safe.",
+      "code": "http_error",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": []
+    },
+    "internal_error": {
+      "client_action": "Unexpected server error; nothing was stored. Retry at most once after a short backoff, then show a neutral message.",
+      "code": "internal_error",
+      "retry_after_header": false,
+      "retryable": true,
+      "statuses": [
+        500
+      ]
+    },
+    "invalid_request": {
+      "client_action": "Fix the request body. `fields` names the offending fields (text, kind, sender, or body). Do not retry unchanged.",
+      "code": "invalid_request",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": [
+        400,
+        422
+      ]
+    },
+    "message_too_long": {
+      "client_action": "Shorten the text to `max_message_chars` (from /v1/status). Do not truncate silently: tell the user.",
+      "code": "message_too_long",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": [
+        413
+      ]
+    },
+    "method_not_allowed": {
+      "client_action": "Wrong HTTP method for this path (see the Allow header).",
+      "code": "method_not_allowed",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": [
+        405
+      ]
+    },
+    "not_found": {
+      "client_action": "Wrong path. Use the documented /v1 endpoints.",
+      "code": "not_found",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": [
+        404
+      ]
+    },
+    "payload_too_large": {
+      "client_action": "The whole request exceeds `max_request_bytes`. Send less.",
+      "code": "payload_too_large",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": [
+        413
+      ]
+    },
+    "rate_limited": {
+      "client_action": "Wait the number of seconds in Retry-After, then retry. Repeated failed sign-ins also return this.",
+      "code": "rate_limited",
+      "retry_after_header": true,
+      "retryable": true,
+      "statuses": [
+        429
+      ]
+    },
+    "unauthorized": {
+      "client_action": "The token is missing, invalid, expired or revoked (all look the same by design). Obtain a new token; do not loop.",
+      "code": "unauthorized",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": [
+        401
+      ]
+    },
+    "unsupported_media_type": {
+      "client_action": "Send Content-Type: application/json.",
+      "code": "unsupported_media_type",
+      "retry_after_header": false,
+      "retryable": false,
+      "statuses": [
+        415
+      ]
+    }
+  },
+  "x-agisnet-unknown-enum-rule": "Clients must accept enum values they do not know. Show an unknown risk_level as the most cautious level you know, and an unknown provider verdict as 'could not be checked'. Never map an unknown value to safe.",
+  "x-agisnet-verdict-meaning": {
+    "clean": "answered: analysed and nothing found (not a guarantee)",
+    "error": "no answer",
+    "listed": "answered: flagged by the source",
+    "not_configured": "no answer: server has no credentials for this source",
+    "not_listed": "answered: absent from the source's list (NOT proof of safety)",
+    "rate_limited": "no answer",
+    "skipped_privacy": "not asked, to protect the user's privacy",
+    "suspicious": "answered: suspicious",
+    "timeout": "no answer",
+    "unavailable": "no answer",
+    "unknown": "no answer"
+  }
+}

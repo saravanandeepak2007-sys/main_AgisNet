@@ -1,0 +1,17 @@
+{
+  "description": "Error `message_too_long`. Client action: Shorten the text to `max_message_chars` (from /v1/status). Do not truncate silently: tell the user.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "message_too_long",
+        "fields": [
+          "text"
+        ],
+        "message": "The message is longer than this server accepts.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 413
+  }
+}

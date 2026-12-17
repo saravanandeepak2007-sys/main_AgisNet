@@ -1,0 +1,17 @@
+{
+  "description": "Error `invalid_request`. Client action: Fix the request body. `fields` names the offending fields (text, kind, sender, or body). Do not retry unchanged.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "invalid_request",
+        "fields": [
+          "text"
+        ],
+        "message": "The request body is not valid.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 400
+  }
+}

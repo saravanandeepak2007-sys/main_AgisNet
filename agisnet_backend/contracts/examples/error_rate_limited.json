@@ -1,0 +1,16 @@
+{
+  "description": "Error `rate_limited`. Client action: Wait the number of seconds in Retry-After, then retry. Repeated failed sign-ins also return this.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "rate_limited",
+        "message": "Too many requests. Try again later.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {
+      "Retry-After": "12"
+    },
+    "status": 429
+  }
+}

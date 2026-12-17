@@ -1,0 +1,166 @@
+{
+  "description": "A link while every external check failed. Medium (never Low): a failed check is NOT a clean check. See provider_statuses.",
+  "request": {
+    "body": {
+      "kind": "sms",
+      "text": "Your parcel is held. Pay the fee at http://parcel-fee-check.top/pay to release it"
+    },
+    "headers": {
+      "Authorization": "Bearer <token>",
+      "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/v1/analyze"
+  },
+  "response": {
+    "body": {
+      "caps_applied": [],
+      "category_scores": {
+        "phishing": 28
+      },
+      "confidence": 0.24,
+      "confidence_level": "low",
+      "contract_version": "1.0",
+      "coverage": {
+        "answered": [
+          "message_rules"
+        ],
+        "by_group": {
+          "ml": 0.0,
+          "rules": 1.0,
+          "threat_intel": 0.0
+        },
+        "failed": {
+          "url_ml": "not_configured",
+          "urlhaus": "timeout",
+          "urlscan": "not_configured",
+          "virustotal": "timeout",
+          "web_risk": "timeout"
+        },
+        "missing": [],
+        "not_applicable": [
+          "text_ml"
+        ],
+        "value": 0.213
+      },
+      "floors_applied": [
+        "URL_UNVERIFIED>=30"
+      ],
+      "low_risk_assurance": null,
+      "primary_category": "phishing",
+      "provider_statuses": [
+        {
+          "detail": "timeout",
+          "latency_ms": null,
+          "provider": "web_risk",
+          "verdict": "timeout"
+        },
+        {
+          "detail": "timeout",
+          "latency_ms": null,
+          "provider": "virustotal",
+          "verdict": "timeout"
+        },
+        {
+          "detail": "timeout",
+          "latency_ms": null,
+          "provider": "urlhaus",
+          "verdict": "timeout"
+        },
+        {
+          "detail": "urlscan_submit_disabled",
+          "latency_ms": null,
+          "provider": "urlscan",
+          "verdict": "not_configured"
+        },
+        {
+          "detail": "url_ml_disabled",
+          "latency_ms": null,
+          "provider": "url_ml",
+          "verdict": "not_configured"
+        },
+        {
+          "detail": "rules_matched",
+          "latency_ms": null,
+          "provider": "message_rules",
+          "verdict": "suspicious"
+        }
+      ],
+      "reasons": [
+        {
+          "category": "phishing",
+          "code": "DELIVERY_FEE_SCAM",
+          "message": "The message claims a parcel is held and asks for a small fee or details.",
+          "severity": "warning",
+          "source": "message_rules",
+          "title": "Delivery fee request"
+        },
+        {
+          "category": null,
+          "code": "URL_UNVERIFIED",
+          "message": "The message contains a link but none of the link-reputation checks could answer.",
+          "severity": "warning",
+          "source": null,
+          "title": "Link could not be verified"
+        },
+        {
+          "category": null,
+          "code": "PROVIDER_TIMEOUT",
+          "message": "One security check did not answer in time, so it could not help. This is not a clean result.",
+          "severity": "warning",
+          "source": "web_risk",
+          "title": "A check timed out (web_risk)"
+        },
+        {
+          "category": null,
+          "code": "PROVIDER_TIMEOUT",
+          "message": "One security check did not answer in time, so it could not help. This is not a clean result.",
+          "severity": "warning",
+          "source": "virustotal",
+          "title": "A check timed out (virustotal)"
+        },
+        {
+          "category": null,
+          "code": "PROVIDER_TIMEOUT",
+          "message": "One security check did not answer in time, so it could not help. This is not a clean result.",
+          "severity": "warning",
+          "source": "urlhaus",
+          "title": "A check timed out (urlhaus)"
+        },
+        {
+          "category": null,
+          "code": "PROVIDER_NOT_CONFIGURED",
+          "message": "One security check is not configured on this server, so it was not used.",
+          "severity": "info",
+          "source": "urlscan",
+          "title": "A check is not set up (urlscan)"
+        },
+        {
+          "category": null,
+          "code": "PROVIDER_NOT_CONFIGURED",
+          "message": "One security check is not configured on this server, so it was not used.",
+          "severity": "info",
+          "source": "url_ml",
+          "title": "A check is not set up (url_ml)"
+        },
+        {
+          "category": null,
+          "code": "LOW_COVERAGE",
+          "message": "Fewer checks than normal completed, so this result is less certain.",
+          "severity": "warning",
+          "source": null,
+          "title": "Only some checks completed"
+        }
+      ],
+      "recommended_actions": [
+        "Track parcels only on the courier's official app or site.",
+        "Treat the link with caution until it can be checked.",
+        "Do not click links or share any details until you have verified the sender through an official channel."
+      ],
+      "risk_level": "medium",
+      "risk_score": 30,
+      "summary": "Medium risk: this shows warning signs of phishing. Be careful. Confidence is low (1 of 6 checks completed)."
+    },
+    "status": 200
+  }
+}

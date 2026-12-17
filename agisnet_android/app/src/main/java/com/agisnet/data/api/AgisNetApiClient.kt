@@ -1,0 +1,184 @@
+package com.agisnet.data.api
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+class AgisNetApiClient(engine: HttpClientEngine? = null) : AutoCloseable {
+    private val jsonParser = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        coerceInputValues = true
+        encodeDefaults = true
+    }
+
+    private val client = if (engine == null) {
+        HttpClient(Android) { configureClient() }
+    } else {
+        HttpClient(engine) { configureClient() }
+    }
+
+    suspend fun analyze(
+        baseUrl: String,
+        token: String,
+        request: AnalyzeRequestDto,
+    ): AnalysisResponseDto {
+        var retries = 0
+        while (true) {
+            try {
+                return performAnalysis(baseUrl, token, request)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: BackendApiException) {
+                if (!error.retryable || retries >= error.retryLimit) throw error
+                delay(retryDelayMillis(retries, error.retryAfterMillis))
+                retries++
+            } catch (error: HttpRequestTimeoutException) {
+                if (retries >= MAX_RETRIES) throw error
+                delay(retryDelayMillis(retries, null))
+                retries++
+            } catch (error: IOException) {
+                if (retries >= MAX_RETRIES) throw error
+                delay(retryDelayMillis(retries, null))
+                retries++
+            }
+        }
+    }
+
+    private suspend fun performAnalysis(
+        baseUrl: String,
+        token: String,
+        request: AnalyzeRequestDto,
+    ): AnalysisResponseDto {
+        val response = client.post("${baseUrl.trimEnd('/')}/v1/analyze") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+
+        validateVersionHeaders(
+            apiVersion = response.headers["X-AgisNet-Api-Version"],
+            contractVersion = response.headers["X-AgisNet-Contract-Version"],
+        )
+
+        if (!response.status.isSuccess()) {
+            val errorCode = try {
+                jsonParser.decodeFromString<ErrorEnvelopeDto>(response.bodyAsText()).error.code
+            } catch (_: SerializationException) {
+                null
+            }
+            throw BackendApiException(
+                statusCode = response.status.value,
+                errorCode = errorCode,
+                retryAfterMillis = response.headers["Retry-After"].toRetryAfterMillis(),
+            )
+        }
+
+        val result = try {
+            jsonParser.decodeFromString<AnalysisResponseDto>(response.bodyAsText())
+        } catch (error: SerializationException) {
+            throw InvalidBackendResponseException(error)
+        }
+
+        if (result.contractVersion.substringBefore('.') != SUPPORTED_CONTRACT_MAJOR) {
+            throw BackendContractException("Unsupported response contract version")
+        }
+        if (result.riskScore !in 0..100 || !result.confidence.isFinite() || result.confidence !in 0.0..1.0) {
+            throw InvalidBackendResponseException()
+        }
+        return result
+    }
+
+    override fun close() {
+        client.close()
+    }
+
+    private fun validateVersionHeaders(apiVersion: String?, contractVersion: String?) {
+        if (apiVersion != SUPPORTED_API_MAJOR ||
+            contractVersion?.substringBefore('.') != SUPPORTED_CONTRACT_MAJOR
+        ) {
+            throw BackendContractException("Missing or unsupported backend version headers")
+        }
+    }
+
+    private fun retryDelayMillis(retry: Int, retryAfterMillis: Long?): Long {
+        if (retryAfterMillis != null) return retryAfterMillis
+        val upperBound = (1_000L shl retry).coerceAtMost(MAX_RETRY_DELAY_MILLIS)
+        val lowerBound = (upperBound / 2).coerceAtLeast(1)
+        return Random.nextLong(lowerBound, upperBound + 1)
+    }
+
+    private fun String?.toRetryAfterMillis(): Long? {
+        if (this == null) return null
+        toLongOrNull()?.let { seconds ->
+            if (seconds >= 0) {
+                return seconds.coerceAtMost(MAX_RETRY_DELAY_MILLIS / 1_000) * 1_000
+            }
+        }
+        val retryAt = try {
+            ZonedDateTime.parse(this, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+        } catch (_: DateTimeParseException) {
+            return null
+        }
+        return (retryAt - System.currentTimeMillis()).coerceIn(0, MAX_RETRY_DELAY_MILLIS)
+    }
+
+    private fun io.ktor.client.HttpClientConfig<*>.configureClient() {
+        expectSuccess = false
+        followRedirects = false
+        install(ContentNegotiation) {
+            json(jsonParser)
+        }
+        install(HttpTimeout) {
+            connectTimeoutMillis = 5_000
+            socketTimeoutMillis = 15_000
+            requestTimeoutMillis = 15_000
+        }
+    }
+
+    companion object {
+        private const val SUPPORTED_API_MAJOR = "1"
+        private const val SUPPORTED_CONTRACT_MAJOR = "1"
+        private const val MAX_RETRIES = 2
+        private const val MAX_RETRY_DELAY_MILLIS = 30_000L
+    }
+}
+
+class BackendApiException(
+    val statusCode: Int,
+    val errorCode: String?,
+    val retryAfterMillis: Long?,
+) : Exception("Backend rejected the analysis request") {
+    val retryable: Boolean
+        get() = statusCode == 429 ||
+            (statusCode == 503 && errorCode in setOf("busy", "auth_not_configured")) ||
+            (statusCode == 500 && errorCode == "internal_error")
+    val retryLimit: Int
+        get() = if (statusCode == 500 && errorCode == "internal_error") 1 else 2
+}
+
+class BackendContractException(message: String) : Exception(message)
+
+class InvalidBackendResponseException(cause: Throwable? = null) :
+    Exception("Backend returned an invalid analysis response", cause)

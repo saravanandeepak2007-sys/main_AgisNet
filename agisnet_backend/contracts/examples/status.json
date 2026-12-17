@@ -1,0 +1,25 @@
+{
+  "description": "GET /v1/status",
+  "response": {
+    "body": {
+      "api_version": "1",
+      "contract_version": "1.0",
+      "max_message_chars": 5000,
+      "max_request_bytes": 65536,
+      "max_urls_per_message": 5,
+      "providers_configured": {
+        "urlhaus": true,
+        "urlscan": true,
+        "virustotal": true,
+        "web_risk": true
+      },
+      "rate_limit_per_minute": 30,
+      "url_ml": {
+        "enabled": false,
+        "state": "disabled"
+      },
+      "url_ml_enabled": false
+    },
+    "status": 200
+  }
+}

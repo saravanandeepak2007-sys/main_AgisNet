@@ -1,0 +1,14 @@
+{
+  "description": "Error `auth_not_configured`. Client action: The server is not ready for requests. Retry later with backoff; this is not the user's fault.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "auth_not_configured",
+        "message": "The server is not configured to accept requests yet.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 503
+  }
+}

@@ -1,0 +1,230 @@
+package com.agisnet.data.api
+
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+
+class AgisNetApiIntegrationTest {
+    @Test
+    fun sendsAuthenticatedStrictRequestAndParsesBackendResult() = runBlocking {
+        lateinit var captured: HttpRequestData
+        val client = AgisNetApiClient(
+            MockEngine { request ->
+                captured = request
+                respond(
+                    content = validResponse(),
+                    status = HttpStatusCode.OK,
+                    headers = versionHeaders(),
+                )
+            },
+        )
+        try {
+            val result = client.analyze(
+                baseUrl = "https://api.example.test/",
+                token = "agt1.install.exp.signature",
+                request = AnalyzeRequestDto(text = "synthetic message", kind = "sms"),
+            )
+
+            assertEquals(HttpMethod.Post, captured.method)
+            assertEquals("/v1/analyze", captured.url.encodedPath)
+            assertEquals(
+                "Bearer agt1.install.exp.signature",
+                captured.headers[HttpHeaders.Authorization],
+            )
+            val body = (captured.body as TextContent).text
+            val requestJson = Json.parseToJsonElement(body).jsonObject
+            assertEquals(setOf("text", "kind"), requestJson.keys)
+            assertEquals("synthetic message", requestJson.getValue("text").jsonPrimitive.content)
+            assertEquals("sms", requestJson.getValue("kind").jsonPrimitive.content)
+            assertEquals(42, result.riskScore)
+            assertEquals(0.82, result.confidence, 0.0)
+            assertEquals("A backend summary", result.summary)
+            assertEquals("MEDIUM", RiskLevel.fromApi(result.riskLevel).name)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun rejectsUnauthorizedResponsesInsteadOfReturningALowRiskResult() {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                requestCount.incrementAndGet()
+                respond(
+                    content = """{"error":{"code":"unauthorized","message":"Authentication is required.","request_id":"r-1"}}""",
+                    status = HttpStatusCode.Unauthorized,
+                    headers = versionHeaders(),
+                )
+            },
+        )
+        try {
+            val error = assertThrows(BackendApiException::class.java) {
+                runBlocking {
+                    client.analyze(
+                        baseUrl = "https://api.example.test",
+                        token = "rejected",
+                        request = AnalyzeRequestDto(text = "test"),
+                    )
+                }
+            }
+            assertEquals(401, error.statusCode)
+            assertEquals("unauthorized", error.errorCode)
+            assertEquals(1, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun retriesRateLimitedRequestsAfterRetryAfter() = runBlocking {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                if (requestCount.incrementAndGet() == 1) {
+                    respond(
+                        content = """{"error":{"code":"rate_limited"}}""",
+                        status = HttpStatusCode.TooManyRequests,
+                        headers = versionHeaders(retryAfter = "0"),
+                    )
+                } else {
+                    respond(validResponse(), HttpStatusCode.OK, versionHeaders())
+                }
+            },
+        )
+        try {
+            val result = client.analyze(
+                baseUrl = "https://api.example.test",
+                token = "test",
+                request = AnalyzeRequestDto(text = "synthetic message"),
+            )
+            assertEquals(42, result.riskScore)
+            assertEquals(2, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun retriesTransientNetworkFailures() = runBlocking {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                if (requestCount.incrementAndGet() == 1) {
+                    throw IOException("synthetic transport failure")
+                }
+                respond(validResponse(), HttpStatusCode.OK, versionHeaders())
+            },
+        )
+        try {
+            val result = client.analyze(
+                baseUrl = "https://api.example.test",
+                token = "test",
+                request = AnalyzeRequestDto(text = "synthetic message"),
+            )
+            assertEquals(42, result.riskScore)
+            assertEquals(2, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun rejectsResponsesWithoutVersionHeaders() {
+        val client = AgisNetApiClient(
+            MockEngine {
+                respond(
+                    content = validResponse(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+        )
+        try {
+            val error = assertThrows(BackendContractException::class.java) {
+                runBlocking {
+                    client.analyze(
+                        baseUrl = "https://api.example.test",
+                        token = "test",
+                        request = AnalyzeRequestDto(text = "test"),
+                    )
+                }
+            }
+            assertNotNull(error.message)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun toleratesUnknownRiskValuesWithoutTreatingThemAsLow() = runBlocking {
+        val response = validResponse().replace("\"risk_level\": \"medium\"", "\"risk_level\": \"future_value\"")
+        val client = AgisNetApiClient(
+            MockEngine {
+                respond(response, HttpStatusCode.OK, versionHeaders())
+            },
+        )
+        try {
+            val result = client.analyze(
+                baseUrl = "https://api.example.test",
+                token = "test",
+                request = AnalyzeRequestDto(text = "test"),
+            )
+            assertEquals(RiskLevel.UNKNOWN, RiskLevel.fromApi(result.riskLevel))
+            assertTrue(result.riskScore > 0)
+        } finally {
+            client.close()
+        }
+    }
+
+    private fun versionHeaders(retryAfter: String? = null): Headers {
+        val entries = mutableListOf(
+            HttpHeaders.ContentType to listOf("application/json"),
+            "X-AgisNet-Api-Version" to listOf("1"),
+            "X-AgisNet-Contract-Version" to listOf("1.0"),
+            "X-Request-ID" to listOf("request-test"),
+        )
+        if (retryAfter != null) {
+            entries += "Retry-After" to listOf(retryAfter)
+        }
+        return headersOf(*entries.toTypedArray())
+    }
+
+    private fun validResponse(): String = """
+        {
+          "contract_version": "1.0",
+          "risk_score": 42,
+          "risk_level": "medium",
+          "confidence": 0.82,
+          "confidence_level": "high",
+          "coverage": {"value": 0.75, "answered": [], "failed": {}, "missing": []},
+          "primary_category": null,
+          "category_scores": {},
+          "reasons": [{"code":"TEST_REASON","severity":"warning","title":"Synthetic reason","message":"Synthetic explanation"}],
+          "summary": "A backend summary",
+          "recommended_actions": ["Verify directly with the sender"],
+          "provider_statuses": [{"provider":"local","verdict":"not_configured","detail":"Not configured","latency_ms":null}],
+          "floors_applied": [],
+          "caps_applied": [],
+          "low_risk_assurance": null,
+          "future_additive_field": "ignored"
+        }
+    """.trimIndent()
+}

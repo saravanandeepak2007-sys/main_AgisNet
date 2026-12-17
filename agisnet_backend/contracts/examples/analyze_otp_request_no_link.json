@@ -1,0 +1,107 @@
+{
+  "description": "An OTP-sharing request with no link: caught by the local message rules alone.",
+  "request": {
+    "body": {
+      "kind": "sms",
+      "text": "Dear customer your SBI account will be blocked today. Share the OTP you received to verify KYC immediately"
+    },
+    "headers": {
+      "Authorization": "Bearer <token>",
+      "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/v1/analyze"
+  },
+  "response": {
+    "body": {
+      "caps_applied": [],
+      "category_scores": {
+        "financial_fraud": 28,
+        "impersonation": 28,
+        "otp_scam": 63,
+        "phishing": 39
+      },
+      "confidence": 0.6,
+      "confidence_level": "medium",
+      "contract_version": "1.0",
+      "coverage": {
+        "answered": [
+          "message_rules"
+        ],
+        "by_group": {
+          "rules": 1.0
+        },
+        "failed": {},
+        "missing": [],
+        "not_applicable": [
+          "web_risk",
+          "urlhaus",
+          "virustotal",
+          "urlscan",
+          "url_ml",
+          "text_ml"
+        ],
+        "value": 1.0
+      },
+      "floors_applied": [
+        "OTP_SHARING_REQUEST>=40"
+      ],
+      "low_risk_assurance": null,
+      "primary_category": "otp_scam",
+      "provider_statuses": [
+        {
+          "detail": "rules_matched",
+          "latency_ms": null,
+          "provider": "message_rules",
+          "verdict": "listed"
+        }
+      ],
+      "reasons": [
+        {
+          "category": "otp_scam",
+          "code": "OTP_SHARING_REQUEST",
+          "message": "The message asks you to share or read out a one-time password. Genuine banks and services never ask for this.",
+          "severity": "risk",
+          "source": "message_rules",
+          "title": "Asks you to share an OTP"
+        },
+        {
+          "category": "phishing",
+          "code": "URGENCY_PRESSURE",
+          "message": "The message uses urgency or threats (for example 'within 24 hours') to rush you.",
+          "severity": "warning",
+          "source": "message_rules",
+          "title": "Pressure to act quickly"
+        },
+        {
+          "category": "impersonation",
+          "code": "BANK_IMPERSONATION",
+          "message": "The message appears to come from a bank but shows signs it is not genuine.",
+          "severity": "risk",
+          "source": "message_rules",
+          "title": "Pretends to be a bank"
+        },
+        {
+          "category": "financial_fraud",
+          "code": "KYC_ACCOUNT_THREAT",
+          "message": "The message claims your account will be blocked unless you update KYC or details through a link.",
+          "severity": "risk",
+          "source": "message_rules",
+          "title": "Threatens account block or KYC expiry"
+        }
+      ],
+      "recommended_actions": [
+        "Never share an OTP with anyone.",
+        "Slow down and verify through the official app or website.",
+        "Contact your bank using the number on your card or official app.",
+        "Check your account only through the official app.",
+        "Do not click links, reply, or share any codes or details. Delete or report the message.",
+        "If you already acted on it, contact your bank immediately and change affected passwords."
+      ],
+      "risk_level": "high",
+      "risk_score": 83,
+      "summary": "High risk: this shows strong signs of an OTP scam. Confidence is medium (1 of 1 checks completed)."
+    },
+    "status": 200
+  }
+}

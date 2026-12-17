@@ -1,0 +1,71 @@
+{
+  "description": "A harmless message. Low risk, but note low_risk_assurance: it is never 'safe'.",
+  "request": {
+    "body": {
+      "kind": "sms",
+      "text": "Are we still meeting for lunch tomorrow at one?"
+    },
+    "headers": {
+      "Authorization": "Bearer <token>",
+      "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/v1/analyze"
+  },
+  "response": {
+    "body": {
+      "caps_applied": [],
+      "category_scores": {},
+      "confidence": 0.6,
+      "confidence_level": "medium",
+      "contract_version": "1.0",
+      "coverage": {
+        "answered": [
+          "message_rules"
+        ],
+        "by_group": {
+          "rules": 1.0
+        },
+        "failed": {},
+        "missing": [],
+        "not_applicable": [
+          "web_risk",
+          "urlhaus",
+          "virustotal",
+          "urlscan",
+          "url_ml",
+          "text_ml"
+        ],
+        "value": 1.0
+      },
+      "floors_applied": [],
+      "low_risk_assurance": "limited",
+      "primary_category": null,
+      "provider_statuses": [
+        {
+          "detail": "no_rule_matched",
+          "latency_ms": null,
+          "provider": "message_rules",
+          "verdict": "not_listed"
+        }
+      ],
+      "reasons": [
+        {
+          "category": null,
+          "code": "NO_THREAT_FOUND_LIMITED",
+          "message": "This is not a guarantee of safety. Stay careful with unexpected messages.",
+          "severity": "info",
+          "source": null,
+          "title": "No threat found by the checks that ran"
+        }
+      ],
+      "recommended_actions": [
+        "No threat was found by the checks that ran, but this is not a guarantee. Be careful with unexpected requests."
+      ],
+      "risk_level": "low",
+      "risk_score": 0,
+      "summary": "Low risk: no threat was found by the checks that ran. This is not a guarantee of safety. Confidence is medium (1 of 1 checks completed)."
+    },
+    "status": 200
+  }
+}

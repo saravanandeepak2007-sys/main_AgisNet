@@ -1,0 +1,8 @@
+{"id": "syn_m01", "label": "malicious", "category": "phishing", "has_url": true, "signals": [{"source": "web_risk", "category": "phishing", "code": "WEB_RISK_LISTED", "strength": 1.0}], "statuses": [{"provider": "web_risk", "verdict": "listed"}]}
+{"id": "syn_m02", "label": "malicious", "category": "malicious_url", "has_url": true, "signals": [{"source": "urlhaus", "category": "malicious_url", "code": "URLHAUS_LISTED", "strength": 1.0}], "statuses": [{"provider": "urlhaus", "verdict": "listed"}]}
+{"id": "syn_m03", "label": "malicious", "category": "phishing", "has_url": true, "signals": [], "statuses": [{"provider": "web_risk", "verdict": "timeout"}, {"provider": "urlhaus", "verdict": "timeout"}]}
+{"id": "syn_b01", "label": "benign", "has_url": true, "signals": [], "statuses": [{"provider": "web_risk", "verdict": "not_listed"}, {"provider": "urlhaus", "verdict": "not_listed"}, {"provider": "virustotal", "verdict": "clean"}]}
+{"id": "syn_b02", "label": "benign", "has_url": false, "signals": [], "statuses": [{"provider": "message_rules", "verdict": "not_listed", "detail": "no_rule_matched"}]}
+{"id": "syn_b03", "label": "benign", "has_url": true, "signals": [], "statuses": [{"provider": "web_risk", "verdict": "timeout"}, {"provider": "urlhaus", "verdict": "timeout"}]}
+{"id": "syn_t01", "label": "malicious", "category": "impersonation", "text": "Dear customer your SBI account will be blocked. Share the OTP received to verify KYC immediately"}
+{"id": "syn_t02", "label": "benign", "text": "Are we still meeting for lunch tomorrow at one?"}

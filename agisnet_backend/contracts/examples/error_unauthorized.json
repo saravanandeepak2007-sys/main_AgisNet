@@ -1,0 +1,16 @@
+{
+  "description": "Error `unauthorized`. Client action: The token is missing, invalid, expired or revoked (all look the same by design). Obtain a new token; do not loop.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Authentication is required.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {
+      "WWW-Authenticate": "Bearer"
+    },
+    "status": 401
+  }
+}

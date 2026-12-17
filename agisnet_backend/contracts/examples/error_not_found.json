@@ -1,0 +1,14 @@
+{
+  "description": "Error `not_found`. Client action: Wrong path. Use the documented /v1 endpoints.",
+  "response": {
+    "body": {
+      "error": {
+        "code": "not_found",
+        "message": "Not found.",
+        "request_id": "00000000000000000000000000000000"
+      }
+    },
+    "headers": {},
+    "status": 404
+  }
+}

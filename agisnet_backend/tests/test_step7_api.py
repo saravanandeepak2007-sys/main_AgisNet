@@ -9,12 +9,30 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agisnet.api.app import ROUTES, create_app
+from agisnet.api.server import resolve_server_port
 from agisnet.contracts import AnalysisResult
 from agisnet.orchestrator import AnalysisInputError
 from step7_helpers import (CANARY_MESSAGE, CANARY_OTP, KEYS, RoutedTransport, SECRET, WEB_RISK_LISTED, bearer, block_network, make_app,
                            make_settings, token)
 
 SCAM = "Sir this is bank executive, please share the OTP you received"
+
+
+def test_server_uses_render_port_when_assigned(monkeypatch):
+    monkeypatch.setenv("PORT", "10000")
+    assert resolve_server_port(8000) == 10000
+
+
+def test_server_keeps_configured_port_outside_render(monkeypatch):
+    monkeypatch.delenv("PORT", raising=False)
+    assert resolve_server_port(8000) == 8000
+
+
+@pytest.mark.parametrize("value", ["not-a-port", "0", "65536"])
+def test_server_rejects_invalid_render_port(monkeypatch, value):
+    monkeypatch.setenv("PORT", value)
+    with pytest.raises(ValueError, match="PORT must be an integer"):
+        resolve_server_port(8000)
 
 
 @pytest.fixture(autouse=True)

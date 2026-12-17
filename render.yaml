@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: agisnet-backend
+    runtime: python
+    rootDir: agisnet_backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m agisnet.api.server
+    healthCheckPath: /health
+    envVars:
+      - key: AGISNET_ENV
+        value: prod
+      - key: AGISNET_LOG_LEVEL
+        value: INFO
+      - key: AGISNET_API_HOST
+        value: 0.0.0.0
+      - key: AGISNET_URL_ML_ENABLED
+        value: "false"
+      - key: AGISNET_APP_TOKEN_SECRET
+        sync: false

@@ -5,9 +5,19 @@
 **/secrets/
 *.pem
 *.key
+*.der
+*.asc
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
 *.jks
 *.keystore
+*.token
+*.secret
+*.secrets
 secrets.properties
+credentials.json
 
 # Python environments, caches, and logs
 .venv/

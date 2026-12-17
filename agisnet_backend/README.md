@@ -224,3 +224,11 @@ Wilson 95% interval; sweeps never use the `test` split, never write a config and
 - *"No ML library loaded" checks were environment-sensitive.* Three older tests asked "is numpy in `sys.modules`?". That is also true when the Python install itself pre-loads numpy (a `.pth` file, `sitecustomize`, a conda base install or a pytest plugin), even though AgisNet never imported it, so they failed there for no reason connected to the backend. They now use `tests/ml_isolation.py`: pre-loaded ML modules are removed, a tripwire records every import attempt, and a test fails if any code under `agisnet/` tries to import an ML library, including inside `try/except ImportError`. Four self-tests prove the helper still catches a real violation in a polluted environment.
 - *Telemetry test:* `test_telemetry_is_disabled_even_if_the_environment_asks_for_it` could not be reproduced (OTEL SDK installed, OTEL env vars, the auto-instrumentation agent, FastAPI 0.158 to 0.168). It is unchanged.
 - *Android guide gap:* it did not mention the per-response version headers. It does now, and a test pins it.
+
+## Render deployment
+
+The repository root `render.yaml` defines deployment of the existing FastAPI service.
+See [docs/RENDER_DEPLOYMENT.md](docs/RENDER_DEPLOYMENT.md) for the Blueprint settings,
+required secret, optional provider credentials, Android base-URL property, and manual
+public-service verification steps. Deployment is not complete until an operator creates
+the Render service, configures its token-signing secret, and verifies the actual HTTPS URL.

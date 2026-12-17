@@ -144,7 +144,8 @@ The Android client stores the entered install token as AES-GCM ciphertext in pri
 ## Android app behavior
 
 - The debug build defaults to `http://10.0.2.2:8000` for an Android Emulator reaching a backend bound to host loopback. Debug cleartext is allowed only for that emulator host.
-- Release builds require HTTPS. The backend currently does not terminate TLS, so production hosting requires an HTTPS reverse proxy.
+- Set Gradle property `agisnetBackendUrl` to supply a build-time default URL. The Android app also continues to allow an operator to change its base URL in Settings.
+- Release builds require HTTPS. Render terminates public TLS and forwards requests to the FastAPI service; the Android app connects to the HTTPS `onrender.com` base URL.
 - The app checks internet connectivity before enabling analysis, requires a configured URL and operator-issued token, validates response version headers, and displays only backend-supplied result fields.
 - Unit/API integration tests use a Ktor mock engine and synthetic responses; they do not call the live backend and do not represent successful live integration.
 

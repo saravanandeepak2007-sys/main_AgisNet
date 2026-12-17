@@ -74,7 +74,13 @@ class AnalysisViewModel(
         viewModelScope.launch {
             settingsStore.backendUrl.collect { savedUrl ->
                 mutableState.update { current ->
-                    current.copy(backendUrl = savedUrl ?: defaultBackendUrl())
+                    current.copy(
+                        backendUrl = BackendUrlPolicy.resolveBaseUrl(
+                            savedUrl = savedUrl,
+                            defaultUrl = defaultBackendUrl(),
+                            allowEmulatorHttp = BuildConfig.DEBUG,
+                        ),
+                    )
                 }
             }
         }
@@ -263,5 +269,10 @@ class AnalysisViewModel(
 
 }
 
-private fun defaultBackendUrl(): String =
-    if (BuildConfig.DEBUG) "http://10.0.2.2:8000" else ""
+private fun defaultBackendUrl(): String {
+    val configuredUrl = BuildConfig.BACKEND_BASE_URL.trim().trimEnd('/')
+    if (BackendUrlPolicy.isValid(configuredUrl, allowEmulatorHttp = BuildConfig.DEBUG)) {
+        return configuredUrl
+    }
+    return if (BuildConfig.DEBUG) "http://10.0.2.2:8000" else ""
+}

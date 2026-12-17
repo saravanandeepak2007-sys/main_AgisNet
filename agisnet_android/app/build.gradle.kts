@@ -4,6 +4,11 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
+val configuredBackendUrl = providers.gradleProperty("agisnetBackendUrl").orElse("").get()
+val escapedBackendUrl = configuredBackendUrl
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 android {
     namespace = "com.agisnet"
     compileSdk = 36
@@ -15,6 +20,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "BACKEND_BASE_URL", "\"$escapedBackendUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -5,7 +5,8 @@ Android client scaffold for the existing AgisNet FastAPI backend. The app uses K
 ## Backend connection
 
 - Debug builds default to `http://10.0.2.2:8000` for an Android Emulator while the backend listens on `127.0.0.1:8000`.
-- Release builds accept HTTPS URLs only. The backend must be hosted behind an HTTPS reverse proxy before release use.
+- Set the Gradle property `agisnetBackendUrl` to choose a configured default base URL, for example `-PagisnetBackendUrl=https://your-service.onrender.com`.
+- Production/release builds accept HTTPS URLs only. The configured URL is a base URL (no API path); analysis uses `/v1/analyze`.
 - Configure an operator-issued `agt1...` install token in Settings. The backend has no app enrollment endpoint; the app does not mint or bypass tokens.
 - The token is encrypted using AES-GCM with a non-exportable Android Keystore key. It is never stored in source code or `BuildConfig`.
 - A user taps **Analyse message** to submit text. The message is cleared from the app state after submission and is not written to local storage or logs.
@@ -21,6 +22,14 @@ From `agisnet_android`:
 .\gradlew.bat testDebugUnitTest
 .\gradlew.bat assembleDebug
 ```
+
+After the Render service is deployed, build with its actual HTTPS URL:
+
+```powershell
+.\gradlew.bat testDebugUnitTest assembleDebug -PagisnetBackendUrl=https://your-service.onrender.com
+```
+
+The URL is not a secret. Do not pass an install token or backend signing secret as a Gradle property.
 
 The debug APK output path is `app\build\outputs\apk\debug\app-debug.apk`.
 

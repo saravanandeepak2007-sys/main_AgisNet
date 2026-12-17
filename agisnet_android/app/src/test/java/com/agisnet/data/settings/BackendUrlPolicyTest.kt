@@ -1,5 +1,6 @@
 package com.agisnet.data.settings
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,5 +37,29 @@ class BackendUrlPolicyTest {
         assertFalse(BackendUrlPolicy.isValid("https://example.test/api", true))
         assertFalse(BackendUrlPolicy.isValid("https://example.test?token=x", true))
         assertFalse(BackendUrlPolicy.isValid("https://example.test/#fragment", true))
+    }
+
+    @Test
+    fun releaseFallsBackToConfiguredHttpsWhenAnOldLanUrlWasSaved() {
+        assertEquals(
+            "https://api.example.test",
+            BackendUrlPolicy.resolveBaseUrl(
+                savedUrl = "http://192.168.1.20:8000",
+                defaultUrl = "https://api.example.test",
+                allowEmulatorHttp = false,
+            ),
+        )
+    }
+
+    @Test
+    fun debugKeepsAValidSavedLanUrl() {
+        assertEquals(
+            "http://192.168.1.20:8000",
+            BackendUrlPolicy.resolveBaseUrl(
+                savedUrl = " http://192.168.1.20:8000/ ",
+                defaultUrl = "http://10.0.2.2:8000",
+                allowEmulatorHttp = true,
+            ),
+        )
     }
 }

@@ -4,6 +4,13 @@ import java.net.URI
 import java.net.URISyntaxException
 
 object BackendUrlPolicy {
+    fun resolveBaseUrl(savedUrl: String?, defaultUrl: String, allowEmulatorHttp: Boolean): String =
+        listOfNotNull(savedUrl, defaultUrl)
+            .asSequence()
+            .map { it.trim().trimEnd('/') }
+            .firstOrNull { isValid(it, allowEmulatorHttp) }
+            .orEmpty()
+
     fun isValid(value: String, allowEmulatorHttp: Boolean): Boolean {
         val uri = try {
             URI(value.trim())

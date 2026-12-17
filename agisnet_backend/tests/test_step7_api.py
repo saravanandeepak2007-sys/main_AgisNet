@@ -9,13 +9,25 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agisnet.api.app import ROUTES, create_app
-from agisnet.api.server import resolve_server_port
+from agisnet.api.server import resolve_server_host, resolve_server_port
 from agisnet.contracts import AnalysisResult
 from agisnet.orchestrator import AnalysisInputError
 from step7_helpers import (CANARY_MESSAGE, CANARY_OTP, KEYS, RoutedTransport, SECRET, WEB_RISK_LISTED, bearer, block_network, make_app,
                            make_settings, token)
 
 SCAM = "Sir this is bank executive, please share the OTP you received"
+
+
+def test_server_binds_all_interfaces_in_production():
+    assert resolve_server_host("127.0.0.1", "prod") == "0.0.0.0"
+
+
+def test_render_port_forces_all_interfaces_even_if_environment_is_misconfigured():
+    assert resolve_server_host("127.0.0.1", "dev", "10000") == "0.0.0.0"
+
+
+def test_server_preserves_configured_host_for_local_development():
+    assert resolve_server_host("127.0.0.1", "dev") == "127.0.0.1"
 
 
 def test_server_uses_render_port_when_assigned(monkeypatch):

@@ -1,6 +1,7 @@
 """FastAPI application factory (Step 7).
 
 Endpoints
+  GET  /            public service landing response
   GET  /health      public liveness, no dependencies, constant body
   GET  /ready       public readiness: 200 only when token auth is configured
   GET  /v1/status   authenticated: configuration booleans and limits (never secrets)
@@ -35,7 +36,7 @@ from .ratelimit import KeyedRateLimiter
 from .schemas import ALLOWED_FIELDS, AnalyzeRequest
 
 log = logging.getLogger("agisnet.api")
-ROUTES = frozenset({"/health", "/ready", "/v1/status", "/v1/analyze"})
+ROUTES = frozenset({"/", "/health", "/ready", "/v1/status", "/v1/analyze"})
 NO_TELEMETRY = {"tracing": False, "metrics": False, "logs": False, "operation_spans": False, "auto_configure": False}
 
 
@@ -102,6 +103,15 @@ def create_app(settings: Settings, *, service: Optional[AnalysisService] = None,
         return claims
 
     # ------------------------------------------------------------------ routes
+    @app.get("/", include_in_schema=False)
+    async def root() -> dict:
+        return {
+            "service": "AgisNet",
+            "status": "ok",
+            "health": "/health",
+            "ready": "/ready",
+        }
+
     @app.get("/health", include_in_schema=False)
     async def health() -> dict:
         return {"status": "ok"}

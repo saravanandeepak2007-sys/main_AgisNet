@@ -74,6 +74,19 @@ def test_health_is_public_and_constant(api):
     assert r.status_code == 200 and r.json() == {"status": "ok"} and not t.requests
 
 
+def test_root_is_public(api):
+    c, t, _ = api
+    r = c.get("/")
+    assert r.status_code == 200
+    assert r.json() == {
+        "service": "AgisNet",
+        "status": "ok",
+        "health": "/health",
+        "ready": "/ready",
+    }
+    assert not t.requests
+
+
 def test_ready_reflects_auth_configuration():
     app, _, _ = make_app(settings=make_settings(app_token_secret=None))
     c = TestClient(app)

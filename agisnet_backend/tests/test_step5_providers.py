@@ -521,7 +521,7 @@ def test_engine_conflict_virustotal_flags_but_web_risk_says_clean_is_reported():
 
 # ------------------------------------------------------------------ static hygiene
 def _imports(path):
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding='utf-8'))
     names = set()
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):

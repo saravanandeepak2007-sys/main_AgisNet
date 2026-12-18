@@ -29,6 +29,7 @@ Every token failure, whether missing, malformed, wrong signature, expired or rev
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
+| GET | `/` | no | Public service landing response |
 | GET | `/health` | no | Liveness. Constant `{"status":"ok"}`. Never calls a provider |
 | GET | `/ready` | no | `{"status":"ready"}`, or 503 `not_ready` until authentication is configured |
 | GET | `/v1/status` | yes | Versions, limits, which external checks are configured |

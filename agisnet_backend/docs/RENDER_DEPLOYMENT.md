@@ -60,14 +60,14 @@ and does not require browser cross-origin access.
    displayed in its dashboard.
 5. Verify `GET /health` and `GET /ready` on that URL. `/v1/status` and `/v1/analyze`
    additionally require an operator-issued Bearer install token.
-6. To build Android with this service as its default, from `agisnet_android` run:
+6. Android builds currently default to the configured production service URL. From `agisnet_android`, run:
 
    ```powershell
-   .\gradlew.bat testDebugUnitTest lintDebug assembleDebug -PagisnetBackendUrl=https://<actual-service-name>.onrender.com
+   .\gradlew.bat testDebugUnitTest lintDebug assembleDebug
    ```
 
-   Replace the placeholder only with the HTTPS URL shown by Render. The URL is not a
-   secret; never pass a token or signing secret as a Gradle property.
+   To target another service, override `agisnetBackendUrl` with its exact HTTPS base URL.
+   The URL is not a secret; never pass a token or signing secret as a Gradle property.
 
 ## Operator token
 
@@ -87,6 +87,7 @@ the Android client are tested against the actual Render service.
 ## Verification boundary
 
 This repository configuration does not create a Render account, service, secret, or
-public URL. Deployment and public API verification require an authorized Render dashboard
-action and the actual service URL. Until then, the current debug APK continues to use its
-emulator fallback.
+public URL. Deployment and authenticated API verification require an authorized Render
+dashboard action, the actual service URL, and an operator-issued install token. The
+Android build's production base URL is configured in `agisnet_android/app/build.gradle.kts`;
+local emulator builds can override it with `-PagisnetBackendUrl=http://10.0.2.2:8000`.

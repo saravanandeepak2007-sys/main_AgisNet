@@ -88,14 +88,14 @@ def test_manifest_is_immutable(tmp_path):
 
 
 def test_template_has_every_field_and_fails_validation():
-    t = json.loads(TEMPLATE.read_text())
+    t = json.loads(TEMPLATE.read_text(encoding='utf-8'))
     assert t.pop("_comment")
     assert set(t) == set(ModelManifest.model_fields), "template and schema drifted apart"
     assert t["approval"] == "unapproved"
     with pytest.raises(Exception):
         ModelManifest.model_validate(t)          # placeholders must never validate, so nobody can ship the template by accident
     with pytest.raises(Exception):
-        ModelManifest.model_validate(json.loads(TEMPLATE.read_text()))          # and the _comment key alone makes it invalid
+        ModelManifest.model_validate(json.loads(TEMPLATE.read_text(encoding='utf-8')))          # and the _comment key alone makes it invalid
 
 
 # ======================================================================== the verifier
@@ -274,7 +274,7 @@ def test_the_recorded_evidence_for_this_build_is_all_false():
 # ======================================================================== ML stays disabled and unwired
 def _imports(p):
     out = set()
-    for n in ast.walk(ast.parse(p.read_text())):
+    for n in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
         if isinstance(n, ast.Import):
             out |= {a.name for a in n.names}
         elif isinstance(n, ast.ImportFrom) and n.module:
@@ -286,7 +286,7 @@ def test_the_manifest_module_never_imports_anything_that_can_load_a_model_or_rea
     banned = {"joblib", "pickle", "cPickle", "dill", "cloudpickle", "sklearn", "numpy", "pandas", "scipy", "torch", "onnx", "onnxruntime", "subprocess",
               "socket", "ssl", "http", "urllib", "urllib.request", "requests", "httpx", "fastapi", "os", "importlib", "ctypes", "marshal", "shelve"}
     assert not ({m.split(".")[0] for m in _imports(ROOT / "agisnet/providers/url_ml_manifest.py")} & banned)
-    src = (ROOT / "agisnet/providers/url_ml_manifest.py").read_text()
+    src = (ROOT / "agisnet/providers/url_ml_manifest.py").read_text(encoding='utf-8')
     assert "load(" not in src.replace("json.loads", "").replace("model_validate", "") and "eval(" not in src and "exec(" not in src
 
 
@@ -294,11 +294,11 @@ def test_nothing_that_runs_in_production_imports_the_manifest_module():
     names = ("url_ml_manifest", "ManifestVerifier", "require_activation", "ActivationEvidence")
     for pkg in ("agisnet/api", "agisnet/orchestrator", "agisnet/scoring", "agisnet/analyzers", "agisnet/resilience", "agisnet/evaluation"):
         for p in (ROOT / pkg).rglob("*.py"):
-            assert not any(n in p.read_text() for n in names), p
-    assert "url_ml_manifest" not in (ROOT / "agisnet/providers/__init__.py").read_text()
+            assert not any(n in p.read_text(encoding='utf-8') for n in names), p
+    assert "url_ml_manifest" not in (ROOT / "agisnet/providers/__init__.py").read_text(encoding='utf-8')
     for p in (ROOT / "agisnet/providers").glob("*.py"):
         if p.name != "url_ml_manifest.py":
-            assert "url_ml_manifest" not in p.read_text(), p
+            assert "url_ml_manifest" not in p.read_text(encoding='utf-8'), p
 
 
 def test_starting_the_whole_backend_with_ml_switched_on_still_loads_no_model_library(tmp_path):

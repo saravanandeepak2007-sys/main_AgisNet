@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -87,6 +88,37 @@ class AgisNetApiIntegrationTest {
             }
             assertEquals(401, error.statusCode)
             assertEquals("unauthorized", error.errorCode)
+            assertEquals(1, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun rejectsForbiddenResponsesWithoutRetryingOrReturningAResult() {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                requestCount.incrementAndGet()
+                respond(
+                    content = """{"error":{"code":"forbidden","message":"Forbidden.","request_id":"r-2"}}""",
+                    status = HttpStatusCode.Forbidden,
+                    headers = versionHeaders(),
+                )
+            },
+        )
+        try {
+            val error = assertThrows(BackendApiException::class.java) {
+                runBlocking {
+                    client.analyze(
+                        baseUrl = "https://api.example.test",
+                        token = "test",
+                        request = AnalyzeRequestDto(text = "synthetic message"),
+                    )
+                }
+            }
+            assertEquals(403, error.statusCode)
+            assertFalse(error.retryable)
             assertEquals(1, requestCount.get())
         } finally {
             client.close()

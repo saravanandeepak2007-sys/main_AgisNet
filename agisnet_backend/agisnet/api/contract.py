@@ -139,6 +139,7 @@ CLIENT_GUIDANCE: Dict[str, Any] = {
 
 # ------------------------------------------------------------------------------------------- endpoints table
 ENDPOINTS: List[Dict[str, Any]] = [
+    {"method": "GET", "path": "/", "auth": False, "purpose": "public service landing response"},
     {"method": "GET", "path": "/health", "auth": False, "purpose": "liveness; constant body, never calls a provider"},
     {"method": "GET", "path": "/ready", "auth": False, "purpose": "readiness; 503 until authentication is configured"},
     {"method": "GET", "path": "/v1/status", "auth": True, "purpose": "limits, versions, which checks are configured"},

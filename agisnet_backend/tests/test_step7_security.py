@@ -90,7 +90,7 @@ def test_issue_rejects_weak_secret_and_bad_ttl_and_bad_ids():
 
 
 def test_signature_comparison_is_constant_time_and_key_is_domain_separated():
-    assert "compare_digest" in (PKG_API / "auth.py").read_text()
+    assert "compare_digest" in (PKG_API / "auth.py").read_text(encoding='utf-8')
     import hashlib
     assert auth._key(SECRET) != SECRET.encode() and auth._key(SECRET) != hashlib.sha256(SECRET.encode()).digest()
 
@@ -309,7 +309,7 @@ def test_responses_are_not_cacheable_and_carry_no_cookies():
 # ============================================================================== static hygiene
 def _imports(path):
     names = set()
-    for n in ast.walk(ast.parse(path.read_text())):
+    for n in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
         if isinstance(n, ast.Import):
             names |= {a.name for a in n.names}
         elif isinstance(n, ast.ImportFrom) and n.module and n.level == 0:
@@ -338,7 +338,7 @@ def test_no_network_stack_in_api_or_orchestrator_and_no_file_writes():
               "joblib", "sklearn", "numpy", "pandas", "torch", "subprocess", "tempfile"}
     for p in list(PKG_API.glob("*.py")) + list(PKG_ORCH.glob("*.py")):
         assert not (_imports(p) & banned), p
-        src = p.read_text()
+        src = p.read_text(encoding='utf-8')
         assert "open(" not in src and "write_text" not in src and "write_bytes" not in src, p
 
 
@@ -349,7 +349,7 @@ _FORBIDDEN_IN_LOG = re.compile(r"\b(text|body|raw|token|header|headers|sender|re
 def test_log_calls_in_api_and_orchestrator_never_pass_content_like_names():
     seen = 0
     for p in list(PKG_API.glob("*.py")) + list(PKG_ORCH.glob("*.py")):
-        lines = p.read_text().splitlines()
+        lines = p.read_text(encoding='utf-8').splitlines()
         for i, ln in enumerate(lines):
             if _LOG_CALL.search(ln):
                 seen += 1
@@ -370,27 +370,27 @@ def test_log_calls_in_api_and_orchestrator_never_pass_content_like_names():
 
 
 def test_no_wildcard_cors_credentials_or_debug_in_the_app_source():
-    src = (PKG_API / "app.py").read_text() + (PKG_API / "server.py").read_text()
+    src = (PKG_API / "app.py").read_text(encoding='utf-8') + (PKG_API / "server.py").read_text(encoding='utf-8')
     assert "CORSMiddleware" not in src and "allow_origins" not in src and "debug=True" not in src and "reload=True" not in src
     assert "TrustedHost" not in src or True
 
 
 def test_requirements_pin_the_web_stack_exactly():
-    req = (ROOT / "requirements.txt").read_text()
+    req = (ROOT / "requirements.txt").read_text(encoding='utf-8')
     for pkg in ("fastapi", "starlette", "uvicorn"):
         assert re.search(rf"^{pkg}==\d+\.\d+\.\d+\s*$", req, re.M), pkg
-    assert re.search(r"^httpx==\d+\.\d+\.\d+", (ROOT / "requirements-dev.txt").read_text(), re.M)
+    assert re.search(r"^httpx==\d+\.\d+\.\d+", (ROOT / "requirements-dev.txt").read_text(encoding='utf-8'), re.M)
 
 
 def test_step2_defaults_and_ml_stay_untouched():
     from agisnet.scoring import ScoringConfig
     c = ScoringConfig.default()
     assert (c.ml_group_cap_points, c.url_unverified_floor, c.high_requires_non_ml_points) == (25, 30, 40)
-    assert not [p for p in (ROOT).rglob("*.joblib")] and not (ROOT / "agisnet/providers/url_ml.py").read_text().count("joblib.load")
+    assert not [p for p in (ROOT).rglob("*.joblib")] and not (ROOT / "agisnet/providers/url_ml.py").read_text(encoding='utf-8').count("joblib.load")
 
 
 def test_env_example_lists_every_new_setting_with_a_safe_default():
-    text = (ROOT / ".env.example").read_text()
+    text = (ROOT / ".env.example").read_text(encoding='utf-8')
     for name in ("API_HOST", "API_PORT", "MAX_REQUEST_BYTES", "RATE_LIMIT_PER_MINUTE", "RATE_LIMIT_BURST", "AUTH_FAIL_LIMIT_PER_MINUTE",
                  "MAX_CONCURRENT_ANALYSES", "REVOKED_INSTALL_IDS"):
         assert f"AGISNET_{name}=" in text

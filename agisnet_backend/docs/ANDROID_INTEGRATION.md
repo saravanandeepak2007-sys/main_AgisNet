@@ -14,10 +14,10 @@ This is guidance for the app, not Android code. Step 9 defines the contract; Ste
 
 ## Token handling
 
-- The token authorises the app install. Store it in the Android Keystore-backed `EncryptedSharedPreferences`, never in plain preferences, source code, `BuildConfig` or the APK.
+- The token authorises the app install. Store it encrypted with AES-GCM using a non-exportable Android Keystore key; persist only the ciphertext in private app preferences. Never place it in source code, `BuildConfig` or the APK.
 - Do not put it in a URL or log it. Send it only in the `Authorization: Bearer` header.
 - On `401 unauthorized`, stop and obtain a new token. Do not retry in a loop (repeated failures are rate limited per client address).
-- How a user's install obtains a token (enrolment) is **not defined yet**: today the operator mints tokens by hand. Designing enrolment is part of Step 10 and needs your decision.
+- There is no self-service enrollment endpoint: today the operator mints tokens by hand, and the user enters the token in the app's connection settings.
 - No API key for Google Web Risk, VirusTotal, URLhaus or urlscan.io ever goes into the app. They live only in the backend `.env`.
 
 ## Transport

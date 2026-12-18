@@ -303,7 +303,7 @@ def test_tamil_script_starter_patterns():
 
 
 def test_no_claim_of_full_multilingual_coverage_in_docs():
-    src = (ROOT / "README.md").read_text().lower()
+    src = (ROOT / "README.md").read_text(encoding='utf-8').lower()
     assert "starter" in src and "not exhaustive" in src and "full multilingual" not in src.replace("no claim of full multilingual", "")
 
 
@@ -378,7 +378,7 @@ def test_config_validation(kw):
 
 
 def test_defaults_are_not_presented_as_calibrated():
-    assert "uncalibrated" in (ROOT / "README.md").read_text().lower()
+    assert "uncalibrated" in (ROOT / "README.md").read_text(encoding='utf-8').lower()
 
 
 # =========================================================================== performance / ReDoS
@@ -452,7 +452,7 @@ PKG = ROOT / "agisnet/analyzers/messages"
 
 def _imports(path):
     names = set()
-    for n in ast.walk(ast.parse(path.read_text())):
+    for n in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
         if isinstance(n, ast.Import):
             names |= {a.name for a in n.names}
         elif isinstance(n, ast.ImportFrom) and n.module and n.level == 0:
@@ -465,12 +465,12 @@ def test_package_is_local_only_no_persistence_no_ml():
               "sqlite3", "pickle", "shelve", "joblib", "sklearn", "numpy", "pandas", "torch", "subprocess", "tempfile", "logging.handlers"}
     for p in PKG.glob("*.py"):
         assert not (_imports(p) & banned), p
-        src = p.read_text()
+        src = p.read_text(encoding='utf-8')
         assert "open(" not in src and "write_text" not in src and "write_bytes" not in src, p
 
 
 def test_only_one_log_call_and_it_logs_counts_only():
-    calls = [ln for p in PKG.glob("*.py") for ln in p.read_text().splitlines() if re.search(r"\blog\.(debug|info|warning|error|exception)\(", ln)]
+    calls = [ln for p in PKG.glob("*.py") for ln in p.read_text(encoding='utf-8').splitlines() if re.search(r"\blog\.(debug|info|warning|error|exception)\(", ln)]
     assert len(calls) == 1 and "matched=%d" in calls[0] and "text" not in calls[0].split("#")[0].replace("truncated", "")
 
 
@@ -478,4 +478,4 @@ def test_no_endpoints_and_providers_untouched_by_step6():
     assert sorted(p.name for p in (ROOT / "agisnet/api").glob("*.py")) in (["__init__.py"], ["__init__.py", "app.py", "auth.py", "contract.py", "errors.py", "middleware.py", "ratelimit.py", "schemas.py", "server.py"])
     assert sorted(p.name for p in (ROOT / "agisnet/providers").glob("*.py")) == ["__init__.py", "base.py", "clients.py", "runner.py", "transport.py", "url_ml.py", "url_ml_manifest.py"]
     for p in PKG.glob("*.py"):
-        assert "agisnet.providers" not in p.read_text()
+        assert "agisnet.providers" not in p.read_text(encoding='utf-8')

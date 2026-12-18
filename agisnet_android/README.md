@@ -4,8 +4,8 @@ Android client scaffold for the existing AgisNet FastAPI backend. The app uses K
 
 ## Backend connection
 
-- Debug builds default to `http://10.0.2.2:8000` for an Android Emulator while the backend listens on `127.0.0.1:8000`.
-- Set the Gradle property `agisnetBackendUrl` to choose a configured default base URL, for example `-PagisnetBackendUrl=https://your-service.onrender.com`.
+- Builds default to the production API at `https://main-agisnet.onrender.com`.
+- For local Android Emulator development, override the Gradle property with `-PagisnetBackendUrl=http://10.0.2.2:8000`.
 - Production/release builds accept HTTPS URLs only. The configured URL is a base URL (no API path); analysis uses `/v1/analyze`.
 - Configure an operator-issued `agt1...` install token in Settings. The backend has no app enrollment endpoint; the app does not mint or bypass tokens.
 - The token is encrypted using AES-GCM with a non-exportable Android Keystore key. It is never stored in source code or `BuildConfig`.
@@ -23,7 +23,7 @@ From `agisnet_android`:
 .\gradlew.bat assembleDebug
 ```
 
-After the Render service is deployed, build with its actual HTTPS URL:
+To override the configured default for another backend:
 
 ```powershell
 .\gradlew.bat testDebugUnitTest assembleDebug -PagisnetBackendUrl=https://your-service.onrender.com
@@ -37,4 +37,4 @@ The API integration tests use an offline Ktor mock engine with synthetic respons
 
 ## Verification limitation
 
-The project targets Android API 36 and sets `compileSdkExtension` to `0` because the app uses no extension-specific APIs. The required base SDK platform must be present locally; no live backend integration has yet been verified.
+The project targets Android API 36 with compile SDK extension 19. A successful health/readiness check does not verify authenticated analysis; the live authenticated API and Android-to-Render flow still require an operator-issued token to test.

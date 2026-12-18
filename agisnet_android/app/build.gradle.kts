@@ -4,7 +4,9 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
-val configuredBackendUrl = providers.gradleProperty("agisnetBackendUrl").orElse("").get()
+val configuredBackendUrl = providers.gradleProperty("agisnetBackendUrl")
+    .orElse("https://main-agisnet.onrender.com")
+    .get()
 val escapedBackendUrl = configuredBackendUrl
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")

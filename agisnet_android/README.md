@@ -9,7 +9,10 @@ Android client scaffold for the existing AgisNet FastAPI backend. The app uses K
 - Production/release builds accept HTTPS URLs only. The configured URL is a base URL (no API path); analysis uses `/v1/analyze`.
 - Configure an operator-issued `agt1...` install token in Settings. The backend has no app enrollment endpoint; the app does not mint or bypass tokens.
 - The token is encrypted using AES-GCM with a non-exportable Android Keystore key. It is never stored in source code or `BuildConfig`.
-- A user taps **Analyse message** to submit text. The message is cleared from the app state after submission and is not written to local storage or logs.
+- A user taps **Analyse message** to submit text. Submitted message text and results are saved in the local **Saved checks** inbox until deleted; SMS sender details stay on-device and are never sent to the backend.
+- **Automatic SMS Protection** is opt-in. The app requests `RECEIVE_SMS` only after the user turns it on, does not request `READ_SMS`, stores incoming messages in the local Room inbox, and schedules analysis with WorkManager. The broadcast receiver performs no network requests.
+- Notifications are sent only for completed Suspicious/Threat results, contain no SMS text or sender, and open the local message detail.
+- On Android 13+, notification permission is requested separately. If it is denied, analysis may run but alert delivery is unavailable.
 - API errors, offline state, missing/invalid authentication, malformed responses, and version mismatches never produce a LOW/safe result.
 
 ## Build and tests
@@ -34,6 +37,8 @@ The URL is not a secret. Do not pass an install token or backend signing secret 
 The debug APK output path is `app\build\outputs\apk\debug\app-debug.apk`.
 
 The API integration tests use an offline Ktor mock engine with synthetic responses. They verify serialization, bearer-header use, response version checking, and conservative handling of backend errors/unknown risk levels; they do not call the real backend.
+
+Automatic SMS reception and Android Keystore use require physical-device verification. SMS permission availability and Google Play policy eligibility depend on the app's distribution model and must be reviewed before Play publication.
 
 ## Verification limitation
 

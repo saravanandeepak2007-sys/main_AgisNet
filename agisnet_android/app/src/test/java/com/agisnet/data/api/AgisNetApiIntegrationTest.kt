@@ -155,6 +155,37 @@ class AgisNetApiIntegrationTest {
     }
 
     @Test
+    fun exhaustsRateLimitRetriesWithoutReturningAResult() {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                requestCount.incrementAndGet()
+                respond(
+                    content = """{"error":{"code":"rate_limited","message":"Wait.","request_id":"r-429"}}""",
+                    status = HttpStatusCode.TooManyRequests,
+                    headers = versionHeaders(retryAfter = "0"),
+                )
+            },
+        )
+        try {
+            val error = assertThrows(BackendApiException::class.java) {
+                runBlocking {
+                    client.analyze(
+                        baseUrl = "https://api.example.test",
+                        token = "test",
+                        request = AnalyzeRequestDto(text = "synthetic message"),
+                    )
+                }
+            }
+            assertEquals(429, error.statusCode)
+            assertEquals("rate_limited", error.errorCode)
+            assertEquals(3, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun retriesTransientNetworkFailures() = runBlocking {
         val requestCount = AtomicInteger()
         val client = AgisNetApiClient(
@@ -173,6 +204,149 @@ class AgisNetApiIntegrationTest {
             )
             assertEquals(42, result.riskScore)
             assertEquals(2, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun exhaustsNetworkRetriesWithoutReturningAResult() {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                requestCount.incrementAndGet()
+                throw IOException("synthetic offline transport")
+            },
+        )
+        try {
+            assertThrows(IOException::class.java) {
+                runBlocking {
+                    client.analyze(
+                        baseUrl = "https://api.example.test",
+                        token = "test",
+                        request = AnalyzeRequestDto(text = "synthetic message"),
+                    )
+                }
+            }
+            assertEquals(3, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun exhaustsInternalServerErrorRetryLimitWithoutReturningAResult() {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                requestCount.incrementAndGet()
+                respond(
+                    content = """{"error":{"code":"internal_error","message":"Unavailable.","request_id":"r-500"}}""",
+                    status = HttpStatusCode.InternalServerError,
+                    headers = versionHeaders(retryAfter = "0"),
+                )
+            },
+        )
+        try {
+            val error = assertThrows(BackendApiException::class.java) {
+                runBlocking {
+                    client.analyze(
+                        baseUrl = "https://api.example.test",
+                        token = "test",
+                        request = AnalyzeRequestDto(text = "synthetic message"),
+                    )
+                }
+            }
+            assertEquals(500, error.statusCode)
+            assertEquals("internal_error", error.errorCode)
+            assertEquals(2, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun doesNotRetryUnavailableServerResponsesOrReturnAResult() {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                requestCount.incrementAndGet()
+                respond(
+                    content = """{"error":{"code":"server_unavailable","message":"Unavailable.","request_id":"r-503"}}""",
+                    status = HttpStatusCode.ServiceUnavailable,
+                    headers = versionHeaders(),
+                )
+            },
+        )
+        try {
+            val error = assertThrows(BackendApiException::class.java) {
+                runBlocking {
+                    client.analyze(
+                        baseUrl = "https://api.example.test",
+                        token = "test",
+                        request = AnalyzeRequestDto(text = "synthetic message"),
+                    )
+                }
+            }
+            assertEquals(503, error.statusCode)
+            assertFalse(error.retryable)
+            assertEquals(1, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun retriesGatewayFailureWithoutAgisNetVersionHeaders() = runBlocking {
+        val requestCount = AtomicInteger()
+        val client = AgisNetApiClient(
+            MockEngine {
+                if (requestCount.incrementAndGet() == 1) {
+                    respond(
+                        content = "Bad Gateway",
+                        status = HttpStatusCode.BadGateway,
+                        headers = headersOf(HttpHeaders.ContentType, "text/html"),
+                    )
+                } else {
+                    respond(validResponse(), HttpStatusCode.OK, versionHeaders())
+                }
+            },
+        )
+        try {
+            val result = client.analyze(
+                baseUrl = "https://api.example.test",
+                token = "test",
+                request = AnalyzeRequestDto(text = "synthetic message"),
+            )
+
+            assertEquals(42, result.riskScore)
+            assertEquals(2, requestCount.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun rejectsMalformedSuccessJsonInsteadOfReturningAResult() {
+        val client = AgisNetApiClient(
+            MockEngine {
+                respond(
+                    content = """{"contract_version":""",
+                    status = HttpStatusCode.OK,
+                    headers = versionHeaders(),
+                )
+            },
+        )
+        try {
+            assertThrows(InvalidBackendResponseException::class.java) {
+                runBlocking {
+                    client.analyze(
+                        baseUrl = "https://api.example.test",
+                        token = "test",
+                        request = AnalyzeRequestDto(text = "synthetic message"),
+                    )
+                }
+            }
         } finally {
             client.close()
         }

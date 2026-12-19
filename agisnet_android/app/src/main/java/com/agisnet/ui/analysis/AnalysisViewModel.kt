@@ -1,19 +1,20 @@
-package com.agisnet.ui.analysis
+﻿package com.agisnet.ui.analysis
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.agisnet.BuildConfig
-import com.agisnet.data.api.AgisNetApiClient
+import com.agisnet.data.analysis.AnalysisExecutionResult
+import com.agisnet.data.analysis.AnalysisRepository
+import com.agisnet.data.analysis.FailureKind
+import com.agisnet.data.analysis.InputValidator
+import com.agisnet.data.analysis.MessageSource
 import com.agisnet.data.api.AnalysisResponseDto
-import com.agisnet.data.api.BackendApiException
-import com.agisnet.data.api.BackendContractException
-import com.agisnet.data.api.AnalyzeRequestDto
-import com.agisnet.data.api.InvalidBackendResponseException
+import com.agisnet.data.api.AgisNetApiClient
 import com.agisnet.data.connectivity.ConnectivityObserver
+import com.agisnet.data.local.AnalyzedMessageRepository
 import com.agisnet.data.security.KeystoreTokenStore
 import com.agisnet.data.settings.BackendUrlPolicy
 import com.agisnet.data.settings.ConnectionSettingsStore
-import io.ktor.client.plugins.HttpRequestTimeoutException
 import java.io.IOException
 import java.security.GeneralSecurityException
 import kotlinx.coroutines.CancellationException
@@ -43,6 +44,7 @@ enum class AnalysisError {
     INVALID_RESPONSE,
     NETWORK_FAILURE,
     SECURE_STORAGE_FAILURE,
+    PROTECTION_DISABLED,
     BACKEND_FAILURE,
 }
 
@@ -60,10 +62,11 @@ data class AnalysisUiState(
 )
 
 class AnalysisViewModel(
-    private val apiClient: AgisNetApiClient,
     private val tokenStore: KeystoreTokenStore,
     private val settingsStore: ConnectionSettingsStore,
     private val connectivityObserver: ConnectivityObserver,
+    private val analysisRepository: AnalysisRepository,
+    private val messageRepository: AnalyzedMessageRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         AnalysisUiState(tokenConfigured = tokenStore.hasToken()),
@@ -99,6 +102,10 @@ class AnalysisViewModel(
         mutableState.update { it.copy(kind = value, result = null, error = null) }
     }
 
+    fun clearMessage() {
+        mutableState.update { it.copy(message = "", result = null, error = null) }
+    }
+
     fun analyze() {
         val initial = mutableState.value
         if (initial.isAnalyzing) return
@@ -106,85 +113,77 @@ class AnalysisViewModel(
             mutableState.update { it.copy(error = AnalysisError.OFFLINE, result = null) }
             return
         }
-        if (initial.message.isBlank() || !initial.tokenConfigured || initial.backendUrl.isBlank()) {
-            mutableState.update {
-                it.copy(error = AnalysisError.CONFIGURATION_REQUIRED, result = null)
+        val validationError = InputValidator.validate(initial.message)
+        if (validationError != null || !initial.tokenConfigured || initial.backendUrl.isBlank()) {
+            val error = when {
+                validationError == null -> AnalysisError.CONFIGURATION_REQUIRED
+                initial.message.trim().length > InputValidator.MAX_MESSAGE_CHARS -> AnalysisError.MESSAGE_TOO_LONG
+                else -> AnalysisError.INVALID_REQUEST
             }
+            mutableState.update { it.copy(error = error, result = null) }
             return
         }
-        val submittedMessage = initial.message
+        val submittedMessage = initial.message.trim()
         val requestUrl = initial.backendUrl
         val requestKind = initial.kind
 
         viewModelScope.launch {
-            val token = try {
-                withContext(Dispatchers.IO) { tokenStore.readToken() }
-            } catch (_: GeneralSecurityException) {
-                mutableState.update {
-                    it.copy(
-                        error = AnalysisError.SECURE_STORAGE_FAILURE,
-                        result = null,
-                    )
-                }
-                return@launch
-            } catch (_: IOException) {
-                mutableState.update {
-                    it.copy(error = AnalysisError.SECURE_STORAGE_FAILURE, result = null)
-                }
-                return@launch
-            } catch (_: SecurityException) {
-                mutableState.update {
-                    it.copy(error = AnalysisError.SECURE_STORAGE_FAILURE, result = null)
-                }
-                return@launch
-            }
-
-            if (token.isNullOrBlank()) {
-                mutableState.update {
-                    it.copy(
-                        tokenConfigured = false,
-                        error = AnalysisError.CONFIGURATION_REQUIRED,
-                        result = null,
-                    )
-                }
-                return@launch
-            }
-
-            mutableState.update {
-                it.copy(
-                    message = "",
-                    isAnalyzing = true,
-                    result = null,
-                    error = null,
-                )
-            }
+            mutableState.update { it.copy(isAnalyzing = true, result = null, error = null) }
             try {
-                val response = apiClient.analyze(
-                    baseUrl = requestUrl,
-                    token = token,
-                    request = AnalyzeRequestDto(
-                        text = submittedMessage,
-                        kind = requestKind.apiValue,
-                    ),
-                )
-                mutableState.update { it.copy(result = response) }
+                when (val result = analysisRepository.analyze(
+                    message = submittedMessage,
+                    kind = requestKind.apiValue,
+                    backendUrl = requestUrl,
+                    allowEmulatorHttp = BuildConfig.DEBUG,
+                )) {
+                    is AnalysisExecutionResult.Success -> {
+                        saveManualResult(submittedMessage, result)
+                        mutableState.update { it.copy(result = result.response, error = null) }
+                    }
+                    is AnalysisExecutionResult.Failure -> {
+                        saveManualFailure(submittedMessage, result)
+                        mutableState.update { it.copy(result = null, error = result.kind.toUiError()) }
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: BackendApiException) {
-                mutableState.update {
-                    it.copy(error = error.toUiError())
-                }
-            } catch (_: BackendContractException) {
-                mutableState.update { it.copy(error = AnalysisError.CONTRACT_MISMATCH) }
-            } catch (_: InvalidBackendResponseException) {
-                mutableState.update { it.copy(error = AnalysisError.INVALID_RESPONSE) }
-            } catch (_: HttpRequestTimeoutException) {
-                mutableState.update { it.copy(error = AnalysisError.NETWORK_FAILURE) }
+            } catch (_: GeneralSecurityException) {
+                mutableState.update { it.copy(result = null, error = AnalysisError.SECURE_STORAGE_FAILURE) }
             } catch (_: IOException) {
-                mutableState.update { it.copy(error = AnalysisError.NETWORK_FAILURE) }
+                mutableState.update { it.copy(result = null, error = AnalysisError.SECURE_STORAGE_FAILURE) }
+            } catch (_: SecurityException) {
+                mutableState.update { it.copy(result = null, error = AnalysisError.SECURE_STORAGE_FAILURE) }
             } finally {
                 mutableState.update { it.copy(isAnalyzing = false) }
             }
+        }
+    }
+
+    private suspend fun saveManualResult(message: String, result: AnalysisExecutionResult.Success) {
+        val now = System.currentTimeMillis()
+        val entity = messageRepository.createPending(
+            source = MessageSource.MANUAL,
+            messageText = message,
+            sender = null,
+            receivedAtMillis = now,
+            dedupeKey = AnalyzedMessageRepository.dedupeKey(MessageSource.MANUAL, null, message),
+        ) ?: return
+        withContext(Dispatchers.IO) {
+            messageRepository.applyResult(entity.id, result, now)
+        }
+    }
+
+    private suspend fun saveManualFailure(message: String, result: AnalysisExecutionResult.Failure) {
+        val now = System.currentTimeMillis()
+        val entity = messageRepository.createPending(
+            source = MessageSource.MANUAL,
+            messageText = message,
+            sender = null,
+            receivedAtMillis = now,
+            dedupeKey = AnalyzedMessageRepository.dedupeKey(MessageSource.MANUAL, null, message),
+        ) ?: return
+        withContext(Dispatchers.IO) {
+            messageRepository.applyResult(entity.id, result, now)
         }
     }
 
@@ -256,17 +255,21 @@ class AnalysisViewModel(
     fun clearSettingsMessage() {
         mutableState.update { it.copy(settingsError = null, settingsSaved = false) }
     }
+}
 
-    private fun BackendApiException.toUiError(): AnalysisError = when {
-        statusCode == 401 -> AnalysisError.AUTHENTICATION_REJECTED
-        statusCode == 429 -> AnalysisError.RATE_LIMITED
-        statusCode == 413 -> AnalysisError.MESSAGE_TOO_LONG
-        statusCode == 400 || statusCode == 422 -> AnalysisError.INVALID_REQUEST
-        statusCode == 503 -> AnalysisError.SERVER_UNAVAILABLE
-        errorCode == "internal_error" -> AnalysisError.SERVER_UNAVAILABLE
-        else -> AnalysisError.BACKEND_FAILURE
-    }
-
+private fun FailureKind.toUiError(): AnalysisError = when (this) {
+    FailureKind.CONFIGURATION_REQUIRED -> AnalysisError.CONFIGURATION_REQUIRED
+    FailureKind.AUTHENTICATION_REJECTED -> AnalysisError.AUTHENTICATION_REJECTED
+    FailureKind.RATE_LIMITED -> AnalysisError.RATE_LIMITED
+    FailureKind.MESSAGE_TOO_LONG -> AnalysisError.MESSAGE_TOO_LONG
+    FailureKind.INVALID_REQUEST -> AnalysisError.INVALID_REQUEST
+    FailureKind.SERVER_UNAVAILABLE -> AnalysisError.SERVER_UNAVAILABLE
+    FailureKind.CONTRACT_MISMATCH -> AnalysisError.CONTRACT_MISMATCH
+    FailureKind.INVALID_RESPONSE -> AnalysisError.INVALID_RESPONSE
+    FailureKind.NETWORK_FAILURE -> AnalysisError.NETWORK_FAILURE
+    FailureKind.SECURE_STORAGE_FAILURE -> AnalysisError.SECURE_STORAGE_FAILURE
+    FailureKind.PROTECTION_DISABLED -> AnalysisError.PROTECTION_DISABLED
+    FailureKind.BACKEND_FAILURE -> AnalysisError.BACKEND_FAILURE
 }
 
 private fun defaultBackendUrl(): String {

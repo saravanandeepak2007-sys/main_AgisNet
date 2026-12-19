@@ -77,11 +77,6 @@ class AgisNetApiClient(engine: HttpClientEngine? = null) : AutoCloseable {
             setBody(request)
         }
 
-        validateVersionHeaders(
-            apiVersion = response.headers["X-AgisNet-Api-Version"],
-            contractVersion = response.headers["X-AgisNet-Contract-Version"],
-        )
-
         if (!response.status.isSuccess()) {
             val errorCode = try {
                 jsonParser.decodeFromString<ErrorEnvelopeDto>(response.bodyAsText()).error.code
@@ -94,6 +89,11 @@ class AgisNetApiClient(engine: HttpClientEngine? = null) : AutoCloseable {
                 retryAfterMillis = response.headers["Retry-After"].toRetryAfterMillis(),
             )
         }
+
+        validateVersionHeaders(
+            apiVersion = response.headers["X-AgisNet-Api-Version"],
+            contractVersion = response.headers["X-AgisNet-Contract-Version"],
+        )
 
         val result = try {
             jsonParser.decodeFromString<AnalysisResponseDto>(response.bodyAsText())
@@ -171,7 +171,7 @@ class BackendApiException(
     val retryAfterMillis: Long?,
 ) : Exception("Backend rejected the analysis request") {
     val retryable: Boolean
-        get() = statusCode == 429 ||
+        get() = statusCode == 429 || statusCode == 502 ||
             (statusCode == 503 && errorCode in setOf("busy", "auth_not_configured")) ||
             (statusCode == 500 && errorCode == "internal_error")
     val retryLimit: Int

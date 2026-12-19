@@ -64,7 +64,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
             Text("Check before you trust", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(12.dp))
             Text(
-                "AgisNet checks message text only after you submit it. The message is sent to your configured AgisNet backend for analysis and is not saved by this app.",
+                "AgisNet sends a message to your configured backend only when you submit it, or when Automatic SMS Protection is on and a new SMS arrives. Submitted message text and SMS sender details are saved locally in Saved checks until you delete them. The sender is not sent to the backend.",
                 style = MaterialTheme.typography.bodyLarge,
             )
             Spacer(Modifier.height(12.dp))
@@ -85,13 +85,19 @@ fun AnalysisScreen(
     onMessageChange: (String) -> Unit,
     onKindChange: (MessageKind) -> Unit,
     onAnalyze: () -> Unit,
+    onClearMessage: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSmsProtection: () -> Unit,
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("AgisNet") },
-                actions = { TextButton(onClick = onOpenSettings) { Text("Settings") } },
+                actions = {
+                    TextButton(onClick = onOpenHistory) { Text("Saved checks") }
+                    TextButton(onClick = onOpenSettings) { Text("Settings") }
+                },
             )
         },
     ) { contentPadding ->
@@ -109,6 +115,14 @@ fun AnalysisScreen(
                     modifier = Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+            item {
+                OutlinedButton(
+                    onClick = onOpenSmsProtection,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Automatic SMS Protection")
+                }
             }
             if (!state.isOnline) {
                 item {
@@ -150,27 +164,32 @@ fun AnalysisScreen(
                         maxLines = 10,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         supportingText = {
-                            Text("Text is sent only when you tap Analyse and is cleared from the app afterward.")
+                            Text("Text is sent when you tap Analyse and saved locally in Saved checks. Clear the entry or delete its saved record when finished.")
                         },
                     )
-                    Button(
-                        onClick = onAnalyze,
-                        enabled = !state.isAnalyzing &&
-                            state.message.isNotBlank() &&
-                            state.isOnline &&
-                            state.tokenConfigured &&
-                            state.backendUrl.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (state.isAnalyzing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Text("  Analysing…")
-                        } else {
-                            Text("Analyse message")
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onClearMessage, enabled = state.message.isNotBlank() && !state.isAnalyzing) {
+                            Text("Clear")
+                        }
+                        Button(
+                            onClick = onAnalyze,
+                            enabled = !state.isAnalyzing &&
+                                state.message.isNotBlank() &&
+                                state.isOnline &&
+                                state.tokenConfigured &&
+                                state.backendUrl.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (state.isAnalyzing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Text("  Analysing.")
+                            } else {
+                                Text("Analyse message")
+                            }
                         }
                     }
                 }
@@ -258,7 +277,7 @@ fun ConnectionSettingsScreen(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
             )
             Text(
-                "Tokens are encrypted with Android Keystore and sent only in the Authorization header. The app does not store message text.",
+                "Tokens are encrypted with Android Keystore and sent only in the Authorization header. Analyzed text is kept in Saved checks on this device and can be deleted there.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(
@@ -390,6 +409,8 @@ private fun AnalysisError.userMessage(): String = when (this) {
     AnalysisError.NETWORK_FAILURE -> "The backend could not be reached. No verdict was produced."
     AnalysisError.SECURE_STORAGE_FAILURE ->
         "The saved token could not be accessed securely. Re-enter it in Settings."
+    AnalysisError.PROTECTION_DISABLED ->
+        "Automatic SMS Protection was turned off before this message could be analyzed."
     AnalysisError.BACKEND_FAILURE -> "The backend could not complete the analysis. No verdict was produced."
 }
 

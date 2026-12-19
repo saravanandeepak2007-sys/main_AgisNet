@@ -7,7 +7,9 @@ enum class Destination(val route: String) {
     URL_ANALYZER("url-analyzer"),
     RESULTS("results"),
     HISTORY("history"),
+    SAVED_ANALYSIS("saved-analysis/{recordId}"),
     SETTINGS("settings"),
+    SMS_PROTECTION("sms-protection"),
     ABOUT("about"),
 }
 

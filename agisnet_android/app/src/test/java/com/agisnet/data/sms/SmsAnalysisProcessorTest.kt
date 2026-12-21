@@ -1,16 +1,21 @@
-package com.agisnet.data.sms
+﻿package com.agisnet.data.sms
 
-import androidx.work.NetworkType
 import com.agisnet.data.analysis.AnalysisExecutionResult
 import com.agisnet.data.analysis.AnalysisStatus
 import com.agisnet.data.analysis.FailureKind
 import com.agisnet.data.analysis.MessageCategory
 import com.agisnet.data.analysis.MessageSource
+import com.agisnet.data.connectivity.ConnectivityState
 import com.agisnet.data.local.AnalyzedMessageEntity
+import com.agisnet.data.offline.OfflineAnalysisEngine
+import com.agisnet.data.offline.OfflineAnalysisResult
+import com.agisnet.data.offline.OfflineIndicator
 import com.agisnet.worker.SmsAnalysisWorker
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SmsAnalysisProcessorTest {
@@ -80,11 +85,115 @@ class SmsAnalysisProcessorTest {
     }
 
     @Test
-    fun workRequestPersistsOnlyRecordIdAndRequiresConnectedNetwork() {
+    fun workRequestPersistsOnlyRecordIdAndHasNoNetworkConstraint() {
         val request = SmsAnalysisWorker.request("record-id")
 
         assertEquals(setOf(SmsAnalysisWorker.KEY_RECORD_ID), request.workSpec.input.keyValueMap.keys)
-        assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
+        // Offline SMS local analysis must be able to run without waiting for internet.
+        assertEquals(
+            androidx.work.NetworkType.NOT_REQUIRED,
+            request.workSpec.constraints.requiredNetworkType,
+        )
+    }
+
+    @Test
+    fun confirmedOfflineUsesLocalRulesAndDoesNotCallBackend() = runBlocking {
+        var analyzeCalled = false
+        var backendPersisted: AnalysisExecutionResult? = null
+        var offlinePersisted: OfflineAnalysisResult? = null
+        val processor = SmsAnalysisProcessor(
+            getRecord = { id -> if (id == "id") pendingSms() else null },
+            protectionEnabled = { true },
+            getBackendUrl = { "https://api.example.test" },
+            analyze = { _, _ ->
+                analyzeCalled = true
+                failure(FailureKind.BACKEND_FAILURE)
+            },
+            persistResult = { _, result -> backendPersisted = result },
+            connectivityState = { ConnectivityState.OFFLINE },
+            offlineEngine = OfflineAnalysisEngine {
+                OfflineAnalysisResult(
+                    category = MessageCategory.SUSPICIOUS,
+                    summary = "Suspicious indicators were found by local rules.",
+                    indicators = listOf(OfflineIndicator("otp", "OTP request", "Requests OTP")),
+                )
+            },
+            persistOfflineResult = { _, result -> offlinePersisted = result },
+        )
+
+        assertEquals(SmsProcessingOutcome.Finished, processor.process("id", attempt = 0))
+        assertFalse("backend must not be called when confirmed offline", analyzeCalled)
+        assertNull(backendPersisted)
+        assertEquals(MessageCategory.SUSPICIOUS, offlinePersisted?.category)
+    }
+
+    @Test
+    fun networkFailureFallsBackToLocalRulesWhenConnectivityWasUnknown() = runBlocking {
+        var analyzeCalled = false
+        var offlineCalled = false
+        val processor = SmsAnalysisProcessor(
+            getRecord = { id -> if (id == "id") pendingSms() else null },
+            protectionEnabled = { true },
+            getBackendUrl = { "https://api.example.test" },
+            analyze = { _, _ ->
+                analyzeCalled = true
+                failure(FailureKind.NETWORK_FAILURE, retryable = false)
+            },
+            persistResult = { _, _ -> },
+            connectivityState = { ConnectivityState.UNKNOWN },
+            offlineEngine = OfflineAnalysisEngine {
+                offlineCalled = true
+                OfflineAnalysisResult(category = MessageCategory.NORMAL, summary = "NO SUSPICIOUS INDICATORS FOUND")
+            },
+            persistOfflineResult = { _, _ -> offlineCalled = true },
+        )
+
+        assertEquals(SmsProcessingOutcome.Finished, processor.process("id", attempt = 0))
+        assertTrue(analyzeCalled)
+        assertTrue("network failure should be analyzed locally", offlineCalled)
+    }
+
+    @Test
+    fun confirmedOnlinePreservesCloudPath() = runBlocking {
+        var analyzeCalled = false
+        var offlineCalled = false
+        val processor = SmsAnalysisProcessor(
+            getRecord = { id -> if (id == "id") pendingSms() else null },
+            protectionEnabled = { true },
+            getBackendUrl = { "https://api.example.test" },
+            analyze = { _, _ ->
+                analyzeCalled = true
+                AnalysisExecutionResult.Success(
+                    response = com.agisnet.data.api.AnalysisResponseDto(
+                        contractVersion = "1.0",
+                        riskScore = 5,
+                        riskLevel = "low",
+                        confidence = 0.9,
+                        confidenceLevel = "high",
+                        coverage = kotlinx.serialization.json.buildJsonObject { },
+                        summary = "No threat found by checks that ran.",
+                    ),
+                    mapping = com.agisnet.data.analysis.AnalysisMapping(
+                        category = MessageCategory.NORMAL,
+                        riskScore = 5,
+                        confidence = 0.9,
+                        riskLevel = "low",
+                        summary = "No threat found by checks that ran.",
+                    ),
+                )
+            },
+            persistResult = { _, _ -> },
+            connectivityState = { ConnectivityState.ONLINE },
+            offlineEngine = OfflineAnalysisEngine {
+                offlineCalled = true
+                OfflineAnalysisResult(category = MessageCategory.NORMAL, summary = "x")
+            },
+            persistOfflineResult = { _, _ -> offlineCalled = true },
+        )
+
+        assertEquals(SmsProcessingOutcome.Finished, processor.process("id", attempt = 0))
+        assertTrue(analyzeCalled)
+        assertFalse(offlineCalled)
     }
 
     private fun processor(

@@ -4,6 +4,8 @@ import com.agisnet.data.analysis.AnalysisExecutionResult
 import com.agisnet.data.analysis.AnalysisStatus
 import com.agisnet.data.analysis.MessageCategory
 import com.agisnet.data.analysis.MessageSource
+import com.agisnet.data.offline.AnalysisMode
+import com.agisnet.data.offline.OfflineAnalysisResult
 import com.agisnet.data.security.MessageFieldProtector
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -65,6 +67,7 @@ class AnalyzedMessageRepository(
                 summary = result.mapping.summary,
                 errorKind = null,
                 analyzedAtMillis = analyzedAtMillis,
+                analysisMode = AnalysisMode.ONLINE_CLOUD,
             )
             is AnalysisExecutionResult.Failure -> dao.updateAnalysis(
                 id = id,
@@ -76,7 +79,70 @@ class AnalyzedMessageRepository(
                 summary = null,
                 errorKind = result.kind.name,
                 analyzedAtMillis = analyzedAtMillis,
+                analysisMode = AnalysisMode.ONLINE_CLOUD,
             )
+        }
+    }
+
+    suspend fun saveOfflineRulesResult(
+        source: MessageSource,
+        messageText: String,
+        sender: String?,
+        receivedAtMillis: Long,
+        dedupeKey: String,
+        result: OfflineAnalysisResult,
+        analyzedAtMillis: Long,
+    ): AnalyzedMessageEntity {
+        val existing = dao.getByDedupeKey(dedupeKey)
+        if (existing != null) {
+            val updated = existing.copy(
+                status = AnalysisStatus.COMPLETED,
+                category = result.category,
+                riskScore = null,
+                confidence = null,
+                riskLevel = null,
+                summary = result.summary,
+                errorKind = null,
+                analyzedAtMillis = analyzedAtMillis,
+                analysisMode = AnalysisMode.OFFLINE_LOCAL_RULES,
+            )
+            dao.updateAnalysis(
+                id = existing.id,
+                status = AnalysisStatus.COMPLETED,
+                category = result.category,
+                riskScore = null,
+                confidence = null,
+                riskLevel = null,
+                summary = result.summary,
+                errorKind = null,
+                analyzedAtMillis = analyzedAtMillis,
+                analysisMode = AnalysisMode.OFFLINE_LOCAL_RULES,
+            )
+            return decryptForRead(updated)
+        }
+
+        val entity = AnalyzedMessageEntity(
+            id = UUID.randomUUID().toString(),
+            source = source,
+            sender = encryptForWrite(sender),
+            messageText = encryptForWrite(messageText).orEmpty(),
+            receivedAtMillis = receivedAtMillis,
+            analyzedAtMillis = analyzedAtMillis,
+            status = AnalysisStatus.COMPLETED,
+            category = result.category,
+            riskScore = null,
+            confidence = null,
+            riskLevel = null,
+            summary = result.summary,
+            errorKind = null,
+            dedupeKey = dedupeKey,
+            analysisMode = AnalysisMode.OFFLINE_LOCAL_RULES,
+        )
+        val row = dao.insertIfAbsent(entity)
+        return if (row == -1L) {
+            dao.getByDedupeKey(dedupeKey)?.let(::decryptForRead) ?: decryptForRead(entity)
+        } else {
+            decryptForRead(entity)
         }
     }
 

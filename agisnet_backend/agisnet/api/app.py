@@ -20,8 +20,8 @@ from typing import Callable, Optional
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from pydantic import ValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -36,8 +36,114 @@ from .ratelimit import KeyedRateLimiter
 from .schemas import ALLOWED_FIELDS, AnalyzeRequest
 
 log = logging.getLogger("agisnet.api")
-ROUTES = frozenset({"/", "/health", "/ready", "/v1/status", "/v1/analyze"})
+ROUTES = frozenset({
+    "/", "/health", "/ready", "/v1/status", "/v1/analyze",
+})
 NO_TELEMETRY = {"tracing": False, "metrics": False, "logs": False, "operation_spans": False, "auto_configure": False}
+
+
+class GmailConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+class GmailOAuthStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    consent: bool
+
+
+def create_gmail_router(service, authenticate, *, pubsub_audience: str, pubsub_service_account: str):
+    """Build Gmail endpoints inside the API boundary; service code stays framework agnostic."""
+    from fastapi import APIRouter, HTTPException
+    from starlette.concurrency import run_in_threadpool
+    from ..email.service import EmailServiceError, parse_pubsub_push
+
+    router = APIRouter(prefix="/v1/email", tags=["email"])
+
+    def owner(request: Request) -> str:
+        return authenticate(request).install_id
+
+    @router.post("/oauth/start")
+    async def oauth_start(request: Request, body: GmailOAuthStartRequest) -> dict[str, str]:
+        if body.consent is not True:
+            raise HTTPException(422, detail="Explicit Gmail authorization consent is required")
+        try:
+            return {"authorization_url": await run_in_threadpool(service.start_oauth, owner(request))}
+        except EmailServiceError as exc:
+            raise HTTPException(exc.status, detail=exc.code) from None
+
+    @router.get("/oauth/callback", response_class=HTMLResponse, include_in_schema=False)
+    async def oauth_callback(state: str = "", code: str = "", error: str = "") -> HTMLResponse:
+        if error or not state or not code:
+            return HTMLResponse("<html><body>AgisNet Gmail connection was not completed. Return to AgisNet and try again.</body></html>", status_code=400)
+        try:
+            await run_in_threadpool(service.complete_oauth, state=state, code=code)
+        except Exception:
+            return HTMLResponse("<html><body>AgisNet could not complete the Gmail connection. Return to AgisNet and reconnect.</body></html>", status_code=400)
+        return HTMLResponse("<html><body>Gmail is connected to AgisNet. Return to AgisNet to review connection status.</body></html>")
+
+    @router.get("/connections")
+    async def connections(request: Request) -> dict:
+        return {"connections": await run_in_threadpool(service.list_connections, owner(request))}
+
+    @router.put("/connections/{connection_id}/cloud-analysis-consent")
+    async def set_cloud_consent(connection_id: str, body: GmailConsentRequest, request: Request) -> dict:
+        try:
+            return await run_in_threadpool(service.set_cloud_analysis_consent, owner(request), connection_id, body.enabled)
+        except EmailServiceError as exc:
+            raise HTTPException(exc.status, detail=exc.code) from None
+
+    @router.post("/connections/{connection_id}/sync")
+    async def sync(connection_id: str, request: Request) -> dict:
+        connections = await run_in_threadpool(service.list_connections, owner(request))
+        if not any(row["id"] == connection_id for row in connections):
+            raise HTTPException(404, detail="gmail_connection_not_found")
+        try:
+            return await run_in_threadpool(service.sync_connection, connection_id)
+        except EmailServiceError as exc:
+            raise HTTPException(exc.status, detail=exc.code) from None
+
+    @router.get("/connections/{connection_id}/messages")
+    async def messages(connection_id: str, request: Request, limit: int = 50) -> dict:
+        try:
+            return {"messages": await run_in_threadpool(service.list_messages, owner(request), connection_id, limit)}
+        except EmailServiceError as exc:
+            raise HTTPException(exc.status, detail=exc.code) from None
+
+    @router.delete("/connections/{connection_id}")
+    async def disconnect(connection_id: str, request: Request) -> dict[str, str]:
+        try:
+            return {"status": await run_in_threadpool(service.disconnect, owner(request), connection_id)}
+        except EmailServiceError as exc:
+            raise HTTPException(exc.status, detail=exc.code) from None
+
+    @router.delete("/data")
+    async def delete_all_email_data(request: Request) -> dict[str, int]:
+        return await run_in_threadpool(service.delete_all_user_data, owner(request))
+
+    @router.post("/webhooks/gmail", include_in_schema=False)
+    async def gmail_webhook(request: Request) -> dict[str, bool]:
+        scheme, separator, token = request.headers.get("authorization", "").partition(" ")
+        if not separator or scheme.lower() != "bearer" or not token:
+            raise HTTPException(401, detail="webhook_unauthorized")
+        try:
+            from google.auth.transport.requests import Request as GoogleRequest
+            from google.oauth2 import id_token
+            claims = id_token.verify_oauth2_token(token, GoogleRequest(), audience=pubsub_audience)
+        except Exception:
+            raise HTTPException(401, detail="webhook_unauthorized") from None
+        if claims.get("email") != pubsub_service_account or claims.get("email_verified") is not True:
+            raise HTTPException(401, detail="webhook_unauthorized")
+        try:
+            message_id, account, history_id = parse_pubsub_push(await request.json())
+            accepted = await run_in_threadpool(service.process_pubsub_event, message_id, account, history_id)
+        except EmailServiceError as exc:
+            raise HTTPException(exc.status, detail=exc.code) from None
+        except Exception:
+            raise HTTPException(503, detail="webhook_processing_failed") from None
+        return {"accepted": accepted}
+
+    return router
 
 
 def _rid(request: Request) -> str:
@@ -157,6 +263,30 @@ def create_app(settings: Settings, *, service: Optional[AnalysisService] = None,
         finally:
             slots.release()
 
+    gmail_enabled = settings.gmail_integration_configured()
+    if gmail_enabled:
+        from ..email.crypto import EmailTokenCipher
+        from ..email.database import create_database_engine, create_session_factory
+        from ..email.service import GmailEmailService, config_from_settings
+
+        database_engine = create_database_engine(settings.database_url.get_secret_value())  # type: ignore[union-attr]
+        email_service = GmailEmailService(
+            create_session_factory(database_engine),
+            EmailTokenCipher.from_settings(settings),
+            config_from_settings(settings),
+            analysis_service=svc,
+        )
+        app.state.gmail_email_service = email_service
+        app.include_router(create_gmail_router(
+            email_service, authenticate,
+            pubsub_audience=settings.google_pubsub_audience or "",
+            pubsub_service_account=settings.google_pubsub_service_account or "",
+        ))
+
     app.openapi = lambda: app.openapi_schema or setattr(app, "openapi_schema", build_openapi(app)) or app.openapi_schema  # type: ignore[method-assign]
-    app.add_middleware(SecurityMiddleware, max_body_bytes=settings.max_request_bytes, known_routes=ROUTES)
+    email_routes = frozenset({
+        "/v1/email/oauth/start", "/v1/email/oauth/callback", "/v1/email/connections",
+        "/v1/email/webhooks/gmail", "/v1/email/data",
+    }) if gmail_enabled else frozenset()
+    app.add_middleware(SecurityMiddleware, max_body_bytes=settings.max_request_bytes, known_routes=ROUTES | email_routes)
     return app

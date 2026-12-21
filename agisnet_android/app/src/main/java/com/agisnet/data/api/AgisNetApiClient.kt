@@ -7,16 +7,24 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
+import io.ktor.client.request.get
+import io.ktor.client.request.put
+import io.ktor.client.request.delete
 import io.ktor.client.request.post
+import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -64,6 +72,61 @@ class AgisNetApiClient(engine: HttpClientEngine? = null) : AutoCloseable {
                 retries++
             }
         }
+    }
+
+    suspend fun startGmailOAuth(baseUrl: String, token: String): GmailOAuthStartResponseDto =
+        gmailRequest(baseUrl, token, HttpMethod.Post, "/v1/email/oauth/start", buildJsonObject { put("consent", true) })
+
+    suspend fun getGmailConnections(baseUrl: String, token: String): GmailConnectionListDto =
+        gmailRequest(baseUrl, token, HttpMethod.Get, "/v1/email/connections")
+
+    suspend fun setGmailCloudConsent(baseUrl: String, token: String, id: String, enabled: Boolean): GmailConnectionDto =
+        gmailRequest(baseUrl, token, HttpMethod.Put,
+            "/v1/email/connections/${safeConnectionId(id)}/cloud-analysis-consent", buildJsonObject { put("enabled", enabled) })
+
+    suspend fun syncGmail(baseUrl: String, token: String, id: String): GmailSyncResponseDto =
+        gmailRequest(baseUrl, token, HttpMethod.Post, "/v1/email/connections/${safeConnectionId(id)}/sync")
+
+    suspend fun getGmailMessages(baseUrl: String, token: String, id: String): GmailMessageListDto =
+        gmailRequest(baseUrl, token, HttpMethod.Get, "/v1/email/connections/${safeConnectionId(id)}/messages")
+
+    suspend fun disconnectGmail(baseUrl: String, token: String, id: String): GmailDisconnectResponseDto =
+        gmailRequest(baseUrl, token, HttpMethod.Delete, "/v1/email/connections/${safeConnectionId(id)}")
+
+    private suspend inline fun <reified T> gmailRequest(
+        baseUrl: String,
+        token: String,
+        method: HttpMethod,
+        path: String,
+        body: JsonObject? = null,
+    ): T {
+        val response = client.request("${baseUrl.trimEnd('/')}$path") {
+            this.method = method
+            header(HttpHeaders.Authorization, "Bearer $token")
+            if (body != null) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+        }
+        if (!response.status.isSuccess()) {
+            val code = try {
+                jsonParser.decodeFromString<ErrorEnvelopeDto>(response.bodyAsText()).error.code
+            } catch (_: SerializationException) {
+                null
+            }
+            throw BackendApiException(response.status.value, code, response.headers["Retry-After"].toRetryAfterMillis())
+        }
+        validateVersionHeaders(response.headers["X-AgisNet-Api-Version"], response.headers["X-AgisNet-Contract-Version"])
+        return try {
+            jsonParser.decodeFromString<T>(response.bodyAsText())
+        } catch (error: SerializationException) {
+            throw InvalidBackendResponseException(error)
+        }
+    }
+
+    private fun safeConnectionId(id: String): String {
+        require(id.matches(Regex("[0-9a-fA-F-]{36}"))) { "Invalid Gmail connection id" }
+        return id
     }
 
     private suspend fun performAnalysis(

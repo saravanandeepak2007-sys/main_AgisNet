@@ -26,7 +26,7 @@ interface AnalyzedMessageDao {
     @Query("SELECT * FROM analyzed_messages WHERE dedupeKey = :dedupeKey LIMIT 1")
     suspend fun getByDedupeKey(dedupeKey: String): AnalyzedMessageEntity?
 
-    @Query("UPDATE analyzed_messages SET status = :status, category = :category, riskScore = :riskScore, confidence = :confidence, riskLevel = :riskLevel, summary = :summary, errorKind = :errorKind, analyzedAtMillis = :analyzedAtMillis WHERE id = :id")
+    @Query("UPDATE analyzed_messages SET status = :status, category = :category, riskScore = :riskScore, confidence = :confidence, riskLevel = :riskLevel, summary = :summary, errorKind = :errorKind, analyzedAtMillis = :analyzedAtMillis, analysisMode = :analysisMode WHERE id = :id")
     suspend fun updateAnalysis(
         id: String,
         status: com.agisnet.data.analysis.AnalysisStatus,
@@ -37,6 +37,7 @@ interface AnalyzedMessageDao {
         summary: String?,
         errorKind: String?,
         analyzedAtMillis: Long?,
+        analysisMode: com.agisnet.data.offline.AnalysisMode = com.agisnet.data.offline.AnalysisMode.ONLINE_CLOUD,
     )
 
     @Query("DELETE FROM analyzed_messages WHERE id = :id")

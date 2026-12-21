@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
     private val notificationRecordId = MutableStateFlow<String?>(null)
 
+    @androidx.camera.core.ExperimentalGetImage
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         notificationRecordId.value = intent.getStringExtra(SmsNotificationManager.EXTRA_RECORD_ID)

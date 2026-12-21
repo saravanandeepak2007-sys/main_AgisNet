@@ -1,5 +1,6 @@
 ﻿package com.agisnet.data.share
 
+import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -7,9 +8,10 @@ import org.junit.Test
 
 class ShareIntentHandlerTest {
     @Test
-    fun handlesSendAndSendMultipleActions() {
+    fun handlesSupportedShareAndProcessTextActions() {
         assertTrue(ShareIntentHandler.isSupportedAction("android.intent.action.SEND"))
         assertTrue(ShareIntentHandler.isSupportedAction("android.intent.action.SEND_MULTIPLE"))
+        assertTrue(ShareIntentHandler.isSupportedAction("android.intent.action.PROCESS_TEXT"))
         assertFalse(ShareIntentHandler.isSupportedAction("android.intent.action.VIEW"))
         assertFalse(ShareIntentHandler.isSupportedAction(null))
     }

@@ -1,4 +1,4 @@
-package com.agisnet.data.connectivity
+﻿package com.agisnet.data.connectivity
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -10,40 +10,86 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-class ConnectivityObserver(context: Context) {
+enum class ConnectivityState {
+    ONLINE,
+    OFFLINE,
+    UNKNOWN,
+}
+
+interface ConnectivitySource {
+    fun observe(): Flow<ConnectivityState>
+
+    @Deprecated("Use connectivityState() to distinguish UNKNOWN from OFFLINE.")
+    fun isOnlineNow(): Boolean = connectivityState() == ConnectivityState.ONLINE
+
+    fun connectivityState(): ConnectivityState
+}
+
+class ConnectivityObserver(context: Context) : ConnectivitySource {
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observe(): Flow<Boolean> = callbackFlow {
+    override fun observe(): Flow<ConnectivityState> = callbackFlow {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                trySend(hasValidatedInternet())
+                trySend(stateFor(network))
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 trySend(
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                    classifyConnectivityState(
+                        hasActiveNetwork = true,
+                        hasInternetCapability = capabilities.hasCapability(
+                            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+                        ),
+                        isValidated = capabilities.hasCapability(
+                            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+                        ),
+                    ),
                 )
             }
 
             override fun onLost(network: Network) {
-                trySend(hasValidatedInternet())
+                trySend(connectivityState())
             }
         }
 
         connectivityManager.registerDefaultNetworkCallback(callback)
-        trySend(hasValidatedInternet())
+        trySend(connectivityState())
         awaitClose {
             connectivityManager.unregisterNetworkCallback(callback)
         }
     }.distinctUntilChanged()
 
-    private fun hasValidatedInternet(): Boolean {
-        val network = connectivityManager.activeNetwork ?: return false
-        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    private fun stateFor(network: Network): ConnectivityState {
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return ConnectivityState.UNKNOWN
+        return classifyConnectivityState(
+            hasActiveNetwork = true,
+            hasInternetCapability = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            isValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+        )
     }
+
+    override fun connectivityState(): ConnectivityState {
+        val network = connectivityManager.activeNetwork ?: return ConnectivityState.OFFLINE
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return ConnectivityState.UNKNOWN
+        return classifyConnectivityState(
+            hasActiveNetwork = true,
+            hasInternetCapability = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            isValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+        )
+    }
+}
+
+internal fun classifyConnectivityState(
+    hasActiveNetwork: Boolean,
+    hasInternetCapability: Boolean?,
+    isValidated: Boolean?,
+): ConnectivityState = when {
+    !hasActiveNetwork -> ConnectivityState.OFFLINE
+    hasInternetCapability == null || isValidated == null -> ConnectivityState.UNKNOWN
+    !hasInternetCapability -> ConnectivityState.OFFLINE
+    isValidated -> ConnectivityState.ONLINE
+    else -> ConnectivityState.UNKNOWN
 }

@@ -490,7 +490,8 @@ def test_api_contract_document_matches_the_code():
 
 def test_android_guide_states_the_non_negotiable_rules():
     g = (DOCS / "ANDROID_INTEGRATION.md").read_text(encoding="utf-8").lower()
-    for phrase in ("never treat a failure as safe", "never show \"safe\"", "do not log, persist", "encrypted with aes-gcm", "android keystore", "cleartext",
+    for phrase in ("never treat a failure as safe", "never show \"safe\"", "never log or analytics-track", "private local room inbox",
+                   "sender remains local", "encrypted with aes-gcm", "android keystore", "cleartext",
                    "no api key", "retry-after", "ignoreunknownkeys", "not decided yet"):
         assert phrase in g, phrase
     assert "kotlin" in g and "unknown" in g

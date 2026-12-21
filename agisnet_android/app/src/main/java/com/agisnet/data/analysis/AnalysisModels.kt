@@ -16,5 +16,6 @@ enum class MessageCategory {
     NORMAL,
     SUSPICIOUS,
     THREAT,
+    UNCERTAIN,
     UNKNOWN,
 }

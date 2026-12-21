@@ -32,7 +32,10 @@ PROVIDER_KEY_FIELDS: Dict[str, str] = {
     "virustotal": "virustotal_api_key",
     "urlscan": "urlscan_api_key",
 }
-SECRET_FIELDS = tuple(PROVIDER_KEY_FIELDS.values()) + ("app_token_secret",)
+EMAIL_SECRET_FIELDS = (
+    "database_url", "email_token_encryption_key", "email_token_encryption_keys", "google_oauth_client_secret",
+)
+SECRET_FIELDS = tuple(PROVIDER_KEY_FIELDS.values()) + ("app_token_secret",) + EMAIL_SECRET_FIELDS
 
 _PLACEHOLDER = re.compile(
     r"^(?:your[\w\-]*|changeme|change[-_]me|replace[-_]?me|todo|none|null|xxx+|\*+|<.*>|\.\.\.+|example|test|secret|password)$",
@@ -74,6 +77,21 @@ class Settings(BaseSettings):
     urlhaus_auth_key: Optional[SecretStr] = None
     urlscan_api_key: Optional[SecretStr] = None
     app_token_secret: Optional[SecretStr] = None
+
+    # --- Gmail integration. Disabled unless the full configuration is present ---------------------
+    database_url: Optional[SecretStr] = None
+    email_token_encryption_key: Optional[SecretStr] = None
+    email_token_encryption_keys: Optional[SecretStr] = None
+    email_token_encryption_active_key_id: str = "legacy"
+    google_oauth_client_id: Optional[str] = None
+    google_oauth_client_secret: Optional[SecretStr] = None
+    google_oauth_redirect_uri: Optional[str] = None
+    google_pubsub_topic: Optional[str] = None
+    google_pubsub_audience: Optional[str] = None
+    google_pubsub_service_account: Optional[str] = None
+    email_webhook_public_url: Optional[str] = None
+    email_max_messages_per_sync: int = Field(default=100, ge=1, le=500)
+    email_sync_retention_days: int = Field(default=30, ge=1, le=365)
 
     # --- limits (consumed from Step 2 onwards) ---------------------------------------------------
     provider_timeout_seconds: float = Field(default=4.0, ge=0.5, le=30.0)
@@ -157,6 +175,19 @@ class Settings(BaseSettings):
             raise ValueError("total_deadline_seconds must be >= provider_timeout_seconds")
         return self
 
+    def gmail_integration_configured(self) -> bool:
+        return all((
+            self.database_url,
+            self.email_token_encryption_key or self.email_token_encryption_keys,
+            self.google_oauth_client_id,
+            self.google_oauth_client_secret,
+            self.google_oauth_redirect_uri,
+            self.google_pubsub_topic,
+            self.google_pubsub_audience,
+            self.google_pubsub_service_account,
+            self.email_webhook_public_url,
+        ))
+
     # ---------------------------------------------------------------------------------------
     def secret_values(self) -> List[str]:
         """Raw secret strings. ONLY for the redactor registry - never log or return these."""
@@ -164,7 +195,14 @@ class Settings(BaseSettings):
         for name in SECRET_FIELDS:
             val = getattr(self, name)
             if val is not None:
-                out.append(val.get_secret_value())
+                secret = val.get_secret_value()
+                out.append(secret)
+                if name == "email_token_encryption_keys":
+                    out.extend(
+                        entry.partition("=")[2]
+                        for entry in secret.split(",")
+                        if "=" in entry and entry.partition("=")[2]
+                    )
         return out
 
     def revoked_install_set(self) -> "frozenset[str]":
@@ -198,6 +236,8 @@ class Settings(BaseSettings):
             "rate_limit_per_minute": self.rate_limit_per_minute,
             "max_concurrent_analyses": self.max_concurrent_analyses,
             "revoked_install_count": len(self.revoked_install_set()),
+            "gmail_integration_configured": self.gmail_integration_configured(),
+            "email_database_configured": self.database_url is not None,
         }
 
 

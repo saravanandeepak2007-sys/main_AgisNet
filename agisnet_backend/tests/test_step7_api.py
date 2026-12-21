@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from agisnet.api.app import ROUTES, create_app
 from agisnet.api.server import resolve_server_host, resolve_server_port
 from agisnet.contracts import AnalysisResult
+from agisnet.core.settings import Settings
 from agisnet.orchestrator import AnalysisInputError
 from step7_helpers import (CANARY_MESSAGE, CANARY_OTP, KEYS, RoutedTransport, SECRET, WEB_RISK_LISTED, bearer, block_network, make_app,
                            make_settings, token)
@@ -441,6 +442,19 @@ def test_docs_are_off_and_openapi_only_outside_prod():
     assert "AnalysisResult" in json.dumps(spec["paths"]["/v1/analyze"]["post"]["responses"]["200"])
     prod = make_settings(env="prod")
     assert TestClient(make_app(settings=prod)[0]).get("/openapi.json").status_code == 404
+
+
+@pytest.mark.parametrize(("environment", "openapi_status"), [("dev", 200), ("test", 200), ("prod", 404)])
+def test_openapi_route_respects_process_environment(monkeypatch, environment, openapi_status):
+    monkeypatch.setenv("AGISNET_ENV", environment)
+    monkeypatch.setenv("AGISNET_APP_TOKEN_SECRET", "test-only-app-token-secret-000000000000")
+    settings = Settings(_env_file=None)
+    client = TestClient(make_app(settings=settings)[0])
+
+    assert settings.env == environment
+    assert client.get("/openapi.json").status_code == openapi_status
+    assert client.get("/docs").status_code == 404
+    assert client.get("/redoc").status_code == 404
 
 
 def test_telemetry_is_disabled_even_if_the_environment_asks_for_it(monkeypatch):

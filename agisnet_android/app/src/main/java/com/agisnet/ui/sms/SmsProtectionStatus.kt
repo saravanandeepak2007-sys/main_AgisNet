@@ -7,6 +7,7 @@ enum class SmsProtectionStatus {
     TOKEN_REQUIRED,
     NOTIFICATIONS_REQUIRED,
     ACTIVE,
+    ACTIVE_LOCAL_OFFLINE,
 }
 
 data class SmsPermissionSnapshot(
@@ -39,14 +40,23 @@ object SmsProtectionStatusResolver {
         permissions: SmsPermissionSnapshot,
         backendConfigured: Boolean,
         tokenConfigured: Boolean,
-    ): SmsProtectionStatus = when {
-        !enabled -> SmsProtectionStatus.OFF
-        !permissions.smsGranted -> SmsProtectionStatus.PERMISSION_REQUIRED
-        !backendConfigured -> SmsProtectionStatus.BACKEND_REQUIRED
-        !tokenConfigured -> SmsProtectionStatus.TOKEN_REQUIRED
-        permissions.notificationsRequired && !permissions.notificationGranted ->
-            SmsProtectionStatus.NOTIFICATIONS_REQUIRED
-        else -> SmsProtectionStatus.ACTIVE
+        isOnline: Boolean? = null,
+    ): SmsProtectionStatus {
+        val cloudReady = backendConfigured && tokenConfigured
+        val confirmedOffline = isOnline == false
+        return when {
+            !enabled -> SmsProtectionStatus.OFF
+            !permissions.smsGranted -> SmsProtectionStatus.PERMISSION_REQUIRED
+            permissions.notificationsRequired && !permissions.notificationGranted && (cloudReady || confirmedOffline) ->
+                SmsProtectionStatus.NOTIFICATIONS_REQUIRED
+            cloudReady -> SmsProtectionStatus.ACTIVE
+            confirmedOffline -> SmsProtectionStatus.ACTIVE_LOCAL_OFFLINE
+            !backendConfigured -> SmsProtectionStatus.BACKEND_REQUIRED
+            !tokenConfigured -> SmsProtectionStatus.TOKEN_REQUIRED
+            permissions.notificationsRequired && !permissions.notificationGranted ->
+                SmsProtectionStatus.NOTIFICATIONS_REQUIRED
+            else -> SmsProtectionStatus.ACTIVE
+        }
     }
 
     fun message(status: SmsProtectionStatus): String = when (status) {
@@ -54,12 +64,14 @@ object SmsProtectionStatusResolver {
         SmsProtectionStatus.PERMISSION_REQUIRED ->
             "SMS permission is not granted. Automatic protection is unavailable until RECEIVE_SMS is granted."
         SmsProtectionStatus.BACKEND_REQUIRED ->
-            "Configure a valid AgisNet backend URL before enabling automatic protection."
+            "Configure a valid AgisNet backend URL for cloud analysis. If the device is confirmed offline, local SMS analysis can still run when enabled."
         SmsProtectionStatus.TOKEN_REQUIRED ->
-            "Configure an operator-issued install token before enabling automatic protection."
+            "Configure an operator-issued install token for cloud analysis. If the device is confirmed offline, local SMS analysis can still run when enabled."
         SmsProtectionStatus.NOTIFICATIONS_REQUIRED ->
             "Notification permission is not granted. Analysis can run, but suspicious and threat alerts cannot be shown."
         SmsProtectionStatus.ACTIVE ->
-            "Automatic SMS Protection is active. Messages are analyzed only after receipt and are stored on this device."
+            "Automatic SMS Protection is active. New SMS messages can be analyzed by the configured cloud backend and are stored on this device."
+        SmsProtectionStatus.ACTIVE_LOCAL_OFFLINE ->
+            "Automatic SMS Protection is active in local-only offline mode. New SMS messages will be analyzed locally on this device (no backend/cloud reputation checks). Results are not a guarantee of safety."
     }
 }

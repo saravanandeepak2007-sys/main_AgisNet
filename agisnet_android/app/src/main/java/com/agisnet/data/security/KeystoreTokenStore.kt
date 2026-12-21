@@ -13,11 +13,24 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class KeystoreTokenStore(context: Context) {
+interface InstallTokenStore {
+    fun hasToken(): Boolean
+
+    @Throws(GeneralSecurityException::class, IOException::class)
+    fun readToken(): String?
+
+    @Throws(GeneralSecurityException::class, IOException::class)
+    fun saveToken(token: String)
+
+    @Throws(GeneralSecurityException::class, IOException::class)
+    fun clearToken()
+}
+
+class KeystoreTokenStore(context: Context) : InstallTokenStore {
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     @Throws(GeneralSecurityException::class, IOException::class)
-    fun readToken(): String? {
+    override fun readToken(): String? {
         val encoded = preferences.getString(TOKEN_KEY, null) ?: return null
         val encrypted = try {
             Base64.decode(encoded, Base64.NO_WRAP)
@@ -42,7 +55,7 @@ class KeystoreTokenStore(context: Context) {
     }
 
     @Throws(GeneralSecurityException::class, IOException::class)
-    fun saveToken(token: String) {
+    override fun saveToken(token: String) {
         require(token.isNotBlank()) { "Token must not be blank" }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -57,7 +70,7 @@ class KeystoreTokenStore(context: Context) {
     }
 
     @Throws(GeneralSecurityException::class, IOException::class)
-    fun clearToken() {
+    override fun clearToken() {
         if (!preferences.edit().remove(TOKEN_KEY).commit()) {
             throw IOException("Could not remove the authentication token")
         }
@@ -67,7 +80,7 @@ class KeystoreTokenStore(context: Context) {
         }
     }
 
-    fun hasToken(): Boolean = preferences.contains(TOKEN_KEY)
+    override fun hasToken(): Boolean = preferences.contains(TOKEN_KEY)
 
     @Throws(GeneralSecurityException::class, IOException::class)
     private fun getOrCreateKey(): SecretKey {

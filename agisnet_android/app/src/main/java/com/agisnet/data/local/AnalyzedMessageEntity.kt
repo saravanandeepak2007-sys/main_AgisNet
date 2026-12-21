@@ -1,11 +1,13 @@
 ﻿package com.agisnet.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.agisnet.data.analysis.AnalysisStatus
 import com.agisnet.data.analysis.MessageCategory
 import com.agisnet.data.analysis.MessageSource
+import com.agisnet.data.offline.AnalysisMode
 
 @Entity(
     tableName = "analyzed_messages",
@@ -26,4 +28,6 @@ data class AnalyzedMessageEntity(
     val summary: String?,
     val errorKind: String?,
     val dedupeKey: String,
+    @ColumnInfo(defaultValue = "'ONLINE_CLOUD'")
+    val analysisMode: AnalysisMode = AnalysisMode.ONLINE_CLOUD,
 )

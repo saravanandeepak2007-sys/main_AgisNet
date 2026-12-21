@@ -15,6 +15,13 @@ Android client scaffold for the existing AgisNet FastAPI backend. The app uses K
 - On Android 13+, notification permission is requested separately. If it is denied, analysis may run but alert delivery is unavailable.
 - API errors, offline state, missing/invalid authentication, malformed responses, and version mismatches never produce a LOW/safe result.
 
+## Offline analysis
+
+- Manual text and user-shared content use the on-device rules when Android confirms the device is offline. A network transport failure or unavailable backend also falls back to local rules; authentication and other backend errors remain visible.
+- Opted-in incoming SMS is stored locally and processed by WorkManager without a network constraint. The worker uses local rules when offline and falls back locally if the online request loses connectivity.
+- QR decoding and payload classification run on the device. QR destinations are never opened for analysis.
+- Local rules do not use server APIs or reputation feeds. A result with no local indicators is not a safety guarantee and cannot establish sender or domain reputation.
+
 ## Build and tests
 
 Prerequisites: JDK 21 (Android Studio bundled JBR works), Android SDK Platform 36 (base platform; this app does not use extension-specific APIs), and Android Build Tools compatible with the Android Gradle Plugin.

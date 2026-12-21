@@ -46,6 +46,7 @@ class AnalyzedMessageRepositoryTest {
             summary: String?,
             errorKind: String?,
             analyzedAtMillis: Long?,
+            analysisMode: com.agisnet.data.offline.AnalysisMode,
         ) {
             val current = rows[id] ?: return
             rows[id] = current.copy(
@@ -57,6 +58,7 @@ class AnalyzedMessageRepositoryTest {
                 summary = summary,
                 errorKind = errorKind,
                 analyzedAtMillis = analyzedAtMillis,
+                analysisMode = analysisMode,
             )
         }
 

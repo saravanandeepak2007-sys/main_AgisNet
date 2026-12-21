@@ -401,6 +401,20 @@ def test_real_transport_blocks_bad_destinations_before_any_network(url):
         UrllibTransport().send(HttpRequest("GET", url))
 
 
+@pytest.mark.parametrize("url", [
+    "https://@webrisk.googleapis.com/v1/uris:search",
+    "https://:x@webrisk.googleapis.com/v1/uris:search",
+    "https://user:@webrisk.googleapis.com/v1/uris:search",
+    "https://user:pass@webrisk.googleapis.com/v1/uris:search",
+    "https://webrisk.googleapis.com:bad/v1/uris:search",
+])
+def test_real_transport_blocks_userinfo_edge_cases_without_leaking_url(url):
+    with pytest.raises(TransportError, match="blocked_destination") as exc:
+        UrllibTransport().send(HttpRequest("GET", url))
+    assert "webrisk.googleapis.com" not in str(exc.value)
+    assert "bad" not in str(exc.value)
+
+
 def test_http_request_repr_hides_url_headers_and_body():
     r = repr(HttpRequest("GET", "https://webrisk.googleapis.com/v1?key=" + KEY, {"x-apikey": KEY}, KEY.encode()))
     assert KEY not in r and "key=" not in r

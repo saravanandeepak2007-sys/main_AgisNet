@@ -24,6 +24,40 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class AgisNetApiIntegrationTest {
     @Test
+    fun gmailRoutesUseExistingInstallBearerAndKeepCloudConsentSeparate() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = AgisNetApiClient(
+            MockEngine { request ->
+                requests += request
+                val response = when (request.url.encodedPath) {
+                    "/v1/email/oauth/start" -> """{"authorization_url":"https://accounts.google.com/o/oauth2/v2/auth?state=synthetic"}"""
+                    "/v1/email/connections/11111111-1111-1111-1111-111111111111/cloud-analysis-consent" -> """{"id":"11111111-1111-1111-1111-111111111111","account_email":"synthetic@example.test","status":"connected","sync_status":"metadata_only","cloud_analysis_consent":true}"""
+                    else -> error("Unexpected synthetic Gmail API path")
+                }
+                respond(response, HttpStatusCode.OK, versionHeaders())
+            },
+        )
+        try {
+            val token = "agt1.synthetic.install.signature"
+            val authorization = client.startGmailOAuth("https://api.example.test", token)
+            val connection = client.setGmailCloudConsent(
+                "https://api.example.test", token, "11111111-1111-1111-1111-111111111111", true,
+            )
+
+            assertEquals("https://accounts.google.com/o/oauth2/v2/auth?state=synthetic", authorization.authorizationUrl)
+            assertTrue(connection.cloudAnalysisConsent)
+            assertEquals(listOf(HttpMethod.Post, HttpMethod.Put), requests.map { it.method })
+            assertEquals(listOf("/v1/email/oauth/start", "/v1/email/connections/11111111-1111-1111-1111-111111111111/cloud-analysis-consent"),
+                requests.map { it.url.encodedPath })
+            assertTrue(requests.all { it.headers[HttpHeaders.Authorization] == "Bearer $token" })
+            assertEquals("true", Json.parseToJsonElement((requests[0].body as TextContent).text).jsonObject.getValue("consent").jsonPrimitive.content)
+            assertEquals("true", Json.parseToJsonElement((requests[1].body as TextContent).text).jsonObject.getValue("enabled").jsonPrimitive.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun sendsAuthenticatedStrictRequestAndParsesBackendResult() = runBlocking {
         lateinit var captured: HttpRequestData
         val client = AgisNetApiClient(

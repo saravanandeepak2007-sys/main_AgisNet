@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">AgisNet</string>
+    <string name="process_text_action_label">Analyse with AgisNet</string>
 </resources>
 

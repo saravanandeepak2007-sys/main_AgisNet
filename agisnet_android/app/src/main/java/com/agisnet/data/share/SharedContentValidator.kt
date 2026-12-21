@@ -32,6 +32,7 @@ object SharedContentValidator {
                 sourceCategory = content.sourceCategory,
                 sourceApp = content.sourceApp,
                 contentFingerprint = content.contentFingerprint,
+                items = content.items,
             ),
         )
     }

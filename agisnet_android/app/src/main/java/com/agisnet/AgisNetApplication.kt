@@ -10,6 +10,10 @@ import com.agisnet.data.api.AgisNetApiClient
 import com.agisnet.data.connectivity.ConnectivityObserver
 import com.agisnet.data.local.AgisNetDatabase
 import com.agisnet.data.local.AnalyzedMessageRepository
+import com.agisnet.data.local.QrScanHistoryRepository
+import com.agisnet.data.qr.intel.QrThreatLookup
+import com.agisnet.data.offline.LocalRulesEngine
+import com.agisnet.data.offline.OfflineAnalysisEngine
 import com.agisnet.data.security.KeystoreFieldEncryptor
 import com.agisnet.data.security.KeystoreTokenStore
 import com.agisnet.data.settings.ConnectionSettingsStore
@@ -56,6 +60,10 @@ class AppContainer(context: Context) {
         fieldProtector = KeystoreFieldEncryptor(),
     )
     val analysisRepository = AnalysisRepository(apiClient, tokenStore)
+    val offlineEngine: OfflineAnalysisEngine = LocalRulesEngine()
+    val qrScanHistoryRepository = QrScanHistoryRepository(database.qrScanHistoryDao())
+    // No source license or pinned signing key is configured, so QR threat intelligence is unavailable.
+    val qrThreatLookup: QrThreatLookup? = null
 }
 
 class AnalysisViewModelFactory(
@@ -70,6 +78,7 @@ class AnalysisViewModelFactory(
                 connectivityObserver = container.connectivityObserver,
                 analysisRepository = container.analysisRepository,
                 messageRepository = container.messageRepository,
+                offlineEngine = container.offlineEngine,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")

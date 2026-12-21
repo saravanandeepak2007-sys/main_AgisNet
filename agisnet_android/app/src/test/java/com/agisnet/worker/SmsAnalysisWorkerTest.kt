@@ -1,4 +1,4 @@
-package com.agisnet.worker
+﻿package com.agisnet.worker
 
 import androidx.work.NetworkType
 import com.agisnet.data.analysis.AnalysisExecutionResult
@@ -10,7 +10,7 @@ import org.junit.Test
 
 class SmsAnalysisWorkerTest {
     @Test
-    fun workRequestContainsOnlyTheLocalRecordIdAndRequiresNetwork() {
+    fun workRequestContainsOnlyTheLocalRecordIdAndHasNoNetworkConstraint() {
         val request = SmsAnalysisWorker.request("local-record-id")
 
         assertEquals(
@@ -21,7 +21,8 @@ class SmsAnalysisWorkerTest {
             "local-record-id",
             request.workSpec.input.getString(SmsAnalysisWorker.KEY_RECORD_ID),
         )
-        assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
+        // Confirmed-offline local SMS analysis must be able to run without waiting for internet.
+        assertEquals(NetworkType.NOT_REQUIRED, request.workSpec.constraints.requiredNetworkType)
     }
 
     @Test

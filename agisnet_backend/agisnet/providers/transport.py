@@ -6,6 +6,7 @@ is capped; errors carry NO url/query/header text (those can contain API keys or 
 """
 from __future__ import annotations
 
+import http.client
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -14,6 +15,7 @@ from typing import Dict, FrozenSet, Mapping, Optional, Protocol
 
 DEFAULT_ALLOWED_HOSTS: FrozenSet[str] = frozenset({
     "webrisk.googleapis.com", "www.virustotal.com", "urlhaus-api.abuse.ch", "urlscan.io",
+    "accounts.google.com", "oauth2.googleapis.com", "gmail.googleapis.com",
 })
 
 
@@ -70,8 +72,15 @@ class UrllibTransport:
         self.allowed_hosts, self.max_response_bytes, self.user_agent = allowed_hosts, max_response_bytes, user_agent
 
     def send(self, request: HttpRequest) -> HttpResponse:
-        parts = urllib.parse.urlsplit(request.url)
-        if parts.scheme != "https" or (parts.hostname or "") not in self.allowed_hosts or parts.username or parts.port not in (None, 443):
+        try:
+            parts = urllib.parse.urlsplit(request.url)
+            hostname = parts.hostname or ""
+            port = parts.port
+            has_userinfo = parts.username is not None or parts.password is not None
+        except (ValueError, http.client.InvalidURL, UnicodeError):
+            raise TransportError("blocked_destination") from None
+        if (parts.scheme != "https" or hostname not in self.allowed_hosts
+                or has_userinfo or port not in (None, 443)):
             raise TransportError("blocked_destination")
         headers: Dict[str, str] = {"User-Agent": self.user_agent, **dict(request.headers)}
         req = urllib.request.Request(request.url, data=request.body, headers=headers, method=request.method)
@@ -84,6 +93,9 @@ class UrllibTransport:
                 return self._read(exc.code, exc.headers, exc)
             finally:
                 exc.close()
+        except (http.client.InvalidURL, UnicodeError, ValueError):
+            # urllib can raise parsing/validation errors that may include the URL; never propagate URL-bearing messages.
+            raise TransportError("blocked_destination") from None
         except TimeoutError:
             raise TransportTimeout("timeout") from None
         except urllib.error.URLError as exc:

@@ -1,0 +1,91 @@
+name: Backend CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "agisnet_backend/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "agisnet_backend/**"
+      - ".github/workflows/backend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Backend tests and contract checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agisnet_backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            agisnet_backend/requirements.txt
+            agisnet_backend/requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Verify dependency consistency
+        run: python -m pip check
+
+      - name: Compile Python sources
+        run: python -m compileall -q agisnet tests
+
+      - name: Run pytest suite
+        run: python -m pytest -q
+
+      - name: Verify API contract snapshots
+        run: python -m agisnet.tools.export_contract --check
+
+      - name: Validate local config loading (no secrets)
+        env:
+          AGISNET_ENV: test
+          AGISNET_APP_TOKEN_SECRET: ci-test-secret-ci-test-secret-123456
+        run: python -m agisnet.tools.check_config
+
+  dependency-audit:
+    name: Python dependency audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agisnet_backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            agisnet_backend/requirements.txt
+            agisnet_backend/requirements-dev.txt
+
+      - name: Install audit tool
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pip-audit
+
+      - name: Audit production dependencies
+        run: python -m pip_audit -r requirements.txt --progress-spinner off
+
+      - name: Audit development dependencies (report)
+        continue-on-error: true
+        run: python -m pip_audit -r requirements-dev.txt --progress-spinner off

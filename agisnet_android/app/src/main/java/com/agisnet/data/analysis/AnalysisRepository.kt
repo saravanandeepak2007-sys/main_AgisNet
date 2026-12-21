@@ -6,7 +6,7 @@ import com.agisnet.data.api.AnalysisResponseDto
 import com.agisnet.data.api.BackendApiException
 import com.agisnet.data.api.BackendContractException
 import com.agisnet.data.api.InvalidBackendResponseException
-import com.agisnet.data.security.KeystoreTokenStore
+import com.agisnet.data.security.InstallTokenStore
 import com.agisnet.data.settings.BackendUrlPolicy
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import java.io.IOException
@@ -49,7 +49,7 @@ interface AnalysisRunner {
 
 class AnalysisRepository(
     private val apiClient: AgisNetApiClient,
-    private val tokenStore: KeystoreTokenStore,
+    private val tokenStore: InstallTokenStore,
 ) : AnalysisRunner {
     override suspend fun analyze(
         message: String,

@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.agisnet.data.share.ContentResolverShareAttachmentMetadataResolver
 import com.agisnet.data.share.ShareIntentHandler
 import com.agisnet.ui.share.ShareAnalysisScreen
 import com.agisnet.ui.share.ShareAnalysisViewModel
@@ -17,7 +18,13 @@ import androidx.compose.runtime.getValue
 class ShareAnalyzeActivity : ComponentActivity() {
     private val viewModel: ShareAnalysisViewModel by viewModels {
         val app = application as AgisNetApplication
-        ShareAnalysisViewModelFactory(app.container.analysisRepository, app.container.messageRepository, app.container.settingsStore)
+        ShareAnalysisViewModelFactory(
+            analysisRunner = app.container.analysisRepository,
+            messageRepository = app.container.messageRepository,
+            settingsStore = app.container.settingsStore,
+            connectivityObserver = app.container.connectivityObserver,
+            offlineEngine = app.container.offlineEngine,
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,7 +38,10 @@ class ShareAnalyzeActivity : ComponentActivity() {
                     state = state,
                     onAnalyze = viewModel::analyze,
                     onClear = viewModel::clear,
-                    onClose = { finish() },
+                    onClose = {
+                        viewModel.clear()
+                        finish()
+                    },
                 )
             }
         }
@@ -45,11 +55,11 @@ class ShareAnalyzeActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null || !ShareIntentHandler.canHandle(intent)) return
-        if (intent.type != null && !intent.type!!.lowercase().startsWith("text/")) {
-            // Unsupported MIME type; UI remains in safe empty/error state.
-            viewModel.handleUnsupportedIntent()
-            return
-        }
-        viewModel.handleIncomingIntent(intent)
+        // No broad MIME widening: the manifest still only accepts text/plain.
+        // Any attachment metadata present is classified without opening streams.
+        viewModel.handleIncomingIntent(
+            intent,
+            ContentResolverShareAttachmentMetadataResolver(this),
+        )
     }
 }

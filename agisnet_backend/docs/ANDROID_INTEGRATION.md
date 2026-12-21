@@ -2,12 +2,30 @@
 
 This is guidance for the app, not Android code. Step 9 defines the contract; Step 10 builds the app. Read `docs/API_CONTRACT.md` first.
 
+## Gmail Android verification
+
+The Gmail repository uses the existing AgisNeT install bearer. Google OAuth tokens remain on the backend. The app opens the backend-provided Google authorization URL in the browser; the backend callback displays a completion page, and the Gmail screen refreshes its connection list when the app resumes. This mocked lifecycle path does not verify a real Google callback or token exchange.
+
+Gmail analysis results are decoded from the actual backend contract and displayed as risk score/level, confidence, coverage, summary, reasons, recommended actions, and provider statuses when those fields exist. The backend currently defines `low`, `medium`, and `high`; `low` is shown as “Low risk”, never “Safe”. Unknown classifications remain unknown. The API does not return an analysis timestamp or structured suspicious URL list, so the screen omits those fields.
+
+From PowerShell in `agisnet_android`, set a writable process-local Gradle cache before running the wrapper:
+
+```powershell
+$env:GRADLE_USER_HOME = Join-Path $env:TEMP 'agisnet-gradle-work'
+.\gradlew.bat :app:testDebugUnitTest --tests "com.agisnet.ui.email.GmailIntegrationTest"
+.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:lintDebug
+.\gradlew.bat :app:assembleDebug
+```
+
+The first run needs network access to the Gradle distribution and Google/Maven repositories unless all required artifacts are already cached. Do not interpret a failed dependency download as a test result. The focused tests use synthetic HTTP responses only and do not access a Gmail account.
+
 ## The rules the app must follow
 
 1. **Never treat a failure as safe.** A network error, timeout, 5xx, 401, 429, an unreadable response or an unknown contract major version means *no verdict*. Show "could not check this message", not "safe".
 2. **Never show "safe" or "100% secure".** Low means "no threat found" at the stated confidence. Use `low_risk_assurance` and `confidence_level` to word it. Suggested wording: Low with `reasonable` assurance, "No threat found by the checks we ran"; Low with `limited`/`none`, "We could not check this message fully".
 3. **Show score and confidence separately.** A Low score with low confidence is not good news.
-4. **Do not log, persist or analytics-track the message text, the links, the sender or the token.** Not in logcat, not in crash reports, not in an offline queue. If analysis fails, drop the text from memory and ask the user to try again.
+4. **Never log or analytics-track message text, links, sender details or tokens.** The Android app may persist user-submitted/opted-in SMS messages in its private local Room inbox for user review and deletion; keep them out of WorkManager input, crash reports, telemetry and network requests except the message text sent for analysis. The sender remains local. Never create an offline network payload queue.
 5. **Send only the documented request fields.** Unknown fields return 422.
 6. **Ignore unknown response fields; tolerate unknown enum values and error codes** (most cautious known value).
 7. **Branch on `code` and enum values**, never on `message` or `title` text.
@@ -41,7 +59,7 @@ This is guidance for the app, not Android code. Step 9 defines the contract; Ste
 
 **Manual check (Share or paste):** receive text from the share intent, call `/v1/analyze` with `kind` `sms` or `text`, show the result card (level, reasons, recommended actions), then drop the text from memory.
 
-**Automatic SMS protection** (later in Step 10; Google Play's SMS permission policy applies): the app is a default-SMS-handler or uses a permitted alternative. Analyse each incoming message only after the user has opted in, show a notification with level and one line, and keep nothing. Analysis requires a network call, so on failure show "could not check" rather than nothing.
+**Automatic SMS protection** (later in Step 10; Google Play's SMS permission policy applies): the app must qualify as a default SMS handler or receive approval for a permitted exception before requesting restricted SMS access. Analyse each incoming message only after the user opts in. Store the message and sender in the private local Room inbox for review and deletion; send only message text to the backend, keeping the sender local. Do not log SMS contents or create an offline request payload queue. On analysis failure, retain a pending or failed/unknown state and show "could not check", never a safe verdict.
 
 **Startup:** call `/v1/status` once per session to read `max_message_chars` and `contract_version`. If the major version is not 1, disable analysis and prompt for an update.
 

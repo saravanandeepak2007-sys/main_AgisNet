@@ -11,30 +11,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.agisnet.data.api.AnalysisResponseDto
 import com.agisnet.data.api.RiskLevel
-import androidx.compose.ui.graphics.Color
+import com.agisnet.data.share.SharedItemCategory
+import com.agisnet.data.share.SharedItemStatus
+import com.agisnet.ui.components.AgisButton
+import com.agisnet.ui.components.AgisButtonVariant
+import com.agisnet.ui.components.GlowCard
+import com.agisnet.ui.components.GlowTone
+import com.agisnet.ui.components.SectionTitle
+import com.agisnet.ui.components.StatusPill
+import com.agisnet.ui.theme.RiskAmber
+import com.agisnet.ui.theme.RiskGreen
+import com.agisnet.ui.theme.RiskRed
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
-
-private val RiskGreen = Color(0xFF2E7D5B)
-private val RiskAmber = Color(0xFFB26A00)
-private val RiskRed = Color(0xFFB3261E)
 
 private fun String.displayProviderVerdict(): String = when (lowercase(Locale.ROOT)) {
     "clean" -> "no signal"
@@ -49,7 +51,6 @@ private fun String.displayProviderVerdict(): String = when (lowercase(Locale.ROO
     else -> replace('_', ' ')
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareAnalysisScreen(
     state: ShareUiState,
@@ -57,117 +58,198 @@ fun ShareAnalysisScreen(
     onClear: () -> Unit,
     onClose: () -> Unit,
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text("AgisNet shared check") }) }) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Content to analyze", style = MaterialTheme.typography.titleLarge)
-                        Text("Source: ${state.sourceLabel.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }}")
-                        state.subject?.takeIf { it.isNotBlank() }?.let {
-                            Text("Subject: $it", style = MaterialTheme.typography.bodyMedium)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Text("Shared check", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text("AgisNet only analyzes content you explicitly shared.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            GlowCard(tone = GlowTone.NEUTRAL) {
+                SectionTitle("Content to analyze", subtitle = "Preview only. Nothing is sent until you tap Analyze.")
+                Spacer(Modifier.height(10.dp))
+                InfoLine("Analysis mode", if (state.analysisMode == com.agisnet.data.offline.AnalysisMode.OFFLINE_LOCAL_RULES) "Offline (local rules on this device)" else "Online (cloud backend)")
+                InfoLine("Entry point", state.entryPoint.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() })
+                InfoLine("Source app", state.sourceApp?.takeIf { it.isNotBlank() } ?: "Unknown application")
+                InfoLine("Content type", state.sourceLabel.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() })
+                state.receivedAtMillis?.let { InfoLine("Received", formatReceivedTime(it)) }
+                InfoLine("Content length", "${state.contentLength} characters")
+                state.subject?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(8.dp)); HorizontalDivider(); Spacer(Modifier.height(8.dp))
+                    Text("Subject: $it", style = MaterialTheme.typography.bodyMedium)
+                }
+                Spacer(Modifier.height(8.dp)); HorizontalDivider(); Spacer(Modifier.height(8.dp))
+                Text(state.text.ifBlank { "No supported text content was shared." }, style = MaterialTheme.typography.bodyLarge)
+                if (state.urls.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(8.dp))
+                    Text("Detected URLs (not opened automatically)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    state.urls.forEach { url -> Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                val statusLabel = when (state.previewStatus) {
+                    SharePreviewStatus.SUPPORTED -> "SUPPORTED"
+                    SharePreviewStatus.UNSUPPORTED -> "UNSUPPORTED - Not supported yet."
+                    SharePreviewStatus.REJECTED -> "REJECTED - Cannot be accepted."
+                    SharePreviewStatus.NONE -> null
+                }
+                statusLabel?.let {
+                    Spacer(Modifier.height(8.dp))
+                    StatusPill(it, when (state.previewStatus) { SharePreviewStatus.SUPPORTED -> GlowTone.SAFE; SharePreviewStatus.REJECTED -> GlowTone.DANGER; else -> GlowTone.WARNING }, dot = false)
+                }
+                state.previewMessage?.takeIf { it.isNotBlank() }?.let { Spacer(Modifier.height(6.dp)); Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (state.attachmentCount > 0) {
+                    Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(8.dp))
+                    Text("Attachments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Attachments are not opened, read, uploaded, or analyzed in this version.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    state.items.filter { it.category != SharedItemCategory.TEXT }.forEach { item ->
+                        val label = when (item.category) {
+                            SharedItemCategory.IMAGE -> "Image attachment"
+                            SharedItemCategory.PDF -> "PDF attachment"
+                            SharedItemCategory.ATTACHMENT -> "Attachment"
+                            SharedItemCategory.UNKNOWN -> "Unknown attachment"
+                            SharedItemCategory.TEXT -> "Text"
                         }
-                        Text(
-                            state.text.ifBlank { "No supported text content was shared." },
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        if (state.urls.isNotEmpty()) {
-                            HorizontalDivider()
-                            Text("Detected URLs (not opened automatically)", style = MaterialTheme.typography.titleSmall)
-                            state.urls.forEach { url -> Text(url, style = MaterialTheme.typography.bodySmall) }
+                        val itemStatus = when (item.status) {
+                            SharedItemStatus.SUPPORTED -> "SUPPORTED"
+                            SharedItemStatus.UNSUPPORTED -> "UNSUPPORTED"
+                            SharedItemStatus.REJECTED -> "REJECTED"
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = onAnalyze, enabled = state.canAnalyze && !state.isAnalyzing) {
-                                if (state.isAnalyzing) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Spacer(Modifier.padding(horizontal = 6.dp))
-                                }
-                                Text(if (state.isAnalyzing) "Analyzing..." else "Analyze")
-                            }
-                            OutlinedButton(onClick = onClear, enabled = !state.isAnalyzing) { Text("Clear") }
-                            OutlinedButton(onClick = onClose) { Text("Close") }
-                        }
+                        Text("$label - $itemStatus", style = MaterialTheme.typography.bodySmall)
+                        item.mimeType?.takeIf { it.isNotBlank() }?.let { mime -> Text("MIME type: $mime", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        item.reason?.takeIf { it.isNotBlank() }?.let { reason -> Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
-            }
-
-            state.error?.let { error ->
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("No verdict produced", color = RiskRed, style = MaterialTheme.typography.titleMedium)
-                            Text(shareErrorMessage(error), style = MaterialTheme.typography.bodyMedium)
-                            Text("Failures are never shown as Normal/Safe.", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-
-            state.result?.let { result ->
-                item { SharedResultCard(result = result) }
-            }
-
-            item {
+                Spacer(Modifier.height(10.dp))
                 Text(
-                    "AgisNet only analyzes content you explicitly shared. It does not read messages, email, or notifications in the background.",
-                    style = MaterialTheme.typography.bodySmall,
+                    if (state.analysisMode == com.agisnet.data.offline.AnalysisMode.OFFLINE_LOCAL_RULES) "If you tap Analyze, this content will be checked locally on this device using local rules only. No message content is sent to the backend."
+                    else "AgisNet sends this content for analysis only if you tap Analyze.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    AgisButton(onClick = onAnalyze, enabled = state.canAnalyze && !state.isAnalyzing, modifier = Modifier.weight(1f)) {
+                        if (state.isAnalyzing) { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary); Spacer(Modifier.size(8.dp)) }
+                        Text(if (state.isAnalyzing) "Analyzing..." else "Analyze")
+                    }
+                    AgisButton(onClick = onClear, enabled = !state.isAnalyzing, variant = AgisButtonVariant.GHOST) { Text("Clear") }
+                    AgisButton(onClick = onClose, enabled = !state.isAnalyzing, variant = AgisButtonVariant.GHOST) { Text("Cancel") }
+                }
             }
         }
+
+        state.error?.let { error ->
+            if (state.previewStatus != SharePreviewStatus.UNSUPPORTED && state.previewStatus != SharePreviewStatus.REJECTED) {
+                item {
+                    GlowCard(tone = GlowTone.DANGER) {
+                        Text("No verdict produced", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(shareErrorMessage(error), style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Failures are never shown as Normal/Safe.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        state.result?.let { result -> item { SharedResultCard(result = result) } }
+
+        if (state.offlineSummary != null) {
+            item { ShareOfflineResultCard(categoryLabel = state.offlineCategoryLabel, summary = state.offlineSummary, indicators = state.offlineIndicators) }
+        }
+        item {
+            Text("AgisNet does not read messages, email, or notifications in the background.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.size(12.dp))
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ShareOfflineResultCard(categoryLabel: String?, summary: String, indicators: List<com.agisnet.data.offline.OfflineIndicator>) {
+    val isSuspicious = categoryLabel == com.agisnet.data.analysis.MessageCategory.SUSPICIOUS.name
+    val isUncertain = categoryLabel == com.agisnet.data.analysis.MessageCategory.UNCERTAIN.name
+    val tone = when { isSuspicious || isUncertain -> GlowTone.WARNING; else -> GlowTone.SAFE }
+    val title = when { isSuspicious -> "Suspicious indicators found"; isUncertain -> "Needs review / Uncertain"; else -> "No suspicious indicators found" }
+    GlowCard(tone = tone) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Local rules result (offline)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            StatusPill(if (tone == GlowTone.SAFE) "Offline" else "Review", tone)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, color = if (tone == GlowTone.SAFE) RiskGreen else RiskAmber, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Analysis mode: Offline (local rules on this device)", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(8.dp))
+        Text(summary, style = MaterialTheme.typography.bodyLarge)
+        if (indicators.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(10.dp))
+            Text("Detected indicators", style = MaterialTheme.typography.titleMedium)
+            indicators.forEach { indicator -> Text("• ${indicator.title}: ${indicator.message}", style = MaterialTheme.typography.bodyMedium) }
+        }
+        Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(8.dp))
+        Text("This result was produced by local rules on this device. No message content was sent to the backend. This is not a guarantee of safety.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun SharedResultCard(result: AnalysisResponseDto) {
     val risk = RiskLevel.fromApi(result.riskLevel)
-    val (label, color) = when (risk) {
-        RiskLevel.LOW -> "Normal" to RiskGreen
-        RiskLevel.MEDIUM -> "Suspicious" to RiskAmber
-        RiskLevel.HIGH -> "Threat" to RiskRed
-        RiskLevel.UNKNOWN -> "Unknown (treat as high)" to RiskRed
+    val (label, color, tone) = when (risk) {
+        RiskLevel.LOW -> Triple("Normal", RiskGreen, GlowTone.SAFE)
+        RiskLevel.MEDIUM -> Triple("Suspicious", RiskAmber, GlowTone.WARNING)
+        RiskLevel.HIGH -> Triple("Threat", RiskRed, GlowTone.DANGER)
+        RiskLevel.UNKNOWN -> Triple("Unknown (treat as high)", RiskRed, GlowTone.DANGER)
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Analysis result", style = MaterialTheme.typography.titleLarge)
-            Text(label, color = color, style = MaterialTheme.typography.headlineMedium)
-            Text("Risk score: ${result.riskScore}/100", style = MaterialTheme.typography.titleMedium)
-            Text("Confidence: ${(result.confidence * 100).roundToInt()}%", style = MaterialTheme.typography.bodyMedium)
-            Text(result.summary, style = MaterialTheme.typography.bodyLarge)
-            if (result.reasons.isNotEmpty()) {
-                HorizontalDivider()
-                Text("Why this was flagged", style = MaterialTheme.typography.titleMedium)
-                result.reasons.forEach { reason -> Text("- ${reason.title}: ${reason.message}") }
-            }
-            if (result.recommendedActions.isNotEmpty()) {
-                HorizontalDivider()
-                Text("Recommended actions", style = MaterialTheme.typography.titleMedium)
-                result.recommendedActions.forEach { action -> Text("- $action") }
-            }
-            if (result.providerStatuses.isNotEmpty()) {
-                HorizontalDivider()
-                Text("Checks", style = MaterialTheme.typography.titleMedium)
-                result.providerStatuses.forEach { provider ->
-                    Text("${provider.provider}: ${provider.verdict.displayProviderVerdict()}", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            if (risk == RiskLevel.LOW) {
-                Text(
-                    "No threat was found by the checks that ran. This is not a guarantee of safety.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else if (risk == RiskLevel.HIGH) {
-                Text(
-                    "Do not open suspicious links or respond to suspicious requests.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = RiskRed,
-                )
-            }
+    GlowCard(tone = tone) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Analysis result", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            StatusPill(label, tone)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Risk score: ${result.riskScore}/100", style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.SemiBold)
+        Text("Confidence: ${(result.confidence * 100).roundToInt()}%", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(8.dp))
+        Text(result.summary, style = MaterialTheme.typography.bodyLarge)
+        if (result.reasons.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(10.dp))
+            Text("Why this was flagged", style = MaterialTheme.typography.titleMedium)
+            result.reasons.forEach { reason -> Text("• ${reason.title}: ${reason.message}", style = MaterialTheme.typography.bodyMedium) }
+        }
+        if (result.recommendedActions.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(10.dp))
+            Text("Recommended actions", style = MaterialTheme.typography.titleMedium)
+            result.recommendedActions.forEach { action -> Text("• $action", style = MaterialTheme.typography.bodyMedium) }
+        }
+        if (result.providerStatuses.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(10.dp))
+            Text("Checks", style = MaterialTheme.typography.titleMedium)
+            result.providerStatuses.forEach { provider -> Text("${provider.provider}: ${provider.verdict.displayProviderVerdict()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (risk == RiskLevel.LOW) {
+            Spacer(Modifier.height(8.dp))
+            Text("No suspicious indicators were reported by the checks that ran. This is not a guarantee of safety.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (risk == RiskLevel.HIGH) {
+            Spacer(Modifier.height(8.dp))
+            Text("Do not open suspicious links or respond to suspicious requests.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
+}
+
+private fun formatReceivedTime(epochMillis: Long): String {
+    return runCatching {
+        Instant.ofEpochMilli(epochMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z"))
+    }.getOrElse { epochMillis.toString() }
 }
 
 private fun shareErrorMessage(code: String): String = when (code) {

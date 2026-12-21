@@ -3,10 +3,8 @@
 import android.content.Context
 import android.util.Log
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkerParameters
@@ -51,6 +49,20 @@ class SmsAnalysisWorker(
             persistResult = { id, result ->
                 container.messageRepository.applyResult(id, result, System.currentTimeMillis())
             },
+            connectivityState = { container.connectivityObserver.connectivityState() },
+            offlineEngine = container.offlineEngine,
+            persistOfflineResult = { id, offlineResult ->
+                val record = container.messageRepository.getById(id) ?: return@SmsAnalysisProcessor
+                container.messageRepository.saveOfflineRulesResult(
+                    source = record.source,
+                    messageText = record.messageText,
+                    sender = record.sender,
+                    receivedAtMillis = record.receivedAtMillis,
+                    dedupeKey = record.dedupeKey,
+                    result = offlineResult,
+                    analyzedAtMillis = System.currentTimeMillis(),
+                )
+            },
         )
         return when (processor.process(recordId, runAttemptCount)) {
             SmsProcessingOutcome.Retry -> {
@@ -81,11 +93,6 @@ class SmsAnalysisWorker(
         fun request(recordId: String): OneTimeWorkRequest =
             OneTimeWorkRequestBuilder<SmsAnalysisWorker>()
                 .setInputData(Data.Builder().putString(KEY_RECORD_ID, recordId).build())
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build(),
-                )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .addTag(SMS_WORK_TAG)
                 .build()

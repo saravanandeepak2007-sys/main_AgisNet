@@ -21,7 +21,6 @@ object SmsNotificationManager {
     const val EXTRA_RECORD_ID = "com.agisnet.extra.SMS_RECORD_ID"
 
     fun createChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
             "SMS risk alerts",

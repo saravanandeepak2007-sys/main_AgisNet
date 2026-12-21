@@ -1,4 +1,4 @@
-package com.agisnet.ui.sms
+﻿package com.agisnet.ui.sms
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -104,5 +104,56 @@ class SmsProtectionStatusTest {
             SmsProtectionStatus.TOKEN_REQUIRED,
             SmsProtectionStatusResolver.resolve(true, permissions, true, false),
         )
+    }
+
+    @Test
+    fun confirmedOfflineAllowsLocalProtectionWithoutBackendConfig() {
+        val status = SmsProtectionStatusResolver.resolve(
+            enabled = true,
+            permissions = SmsPermissionSnapshot(
+                smsGranted = true,
+                notificationGranted = true,
+                notificationsRequired = true,
+            ),
+            backendConfigured = false,
+            tokenConfigured = false,
+            isOnline = false,
+        )
+
+        assertEquals(SmsProtectionStatus.ACTIVE_LOCAL_OFFLINE, status)
+    }
+
+    @Test
+    fun unknownConnectivityDoesNotClaimLocalOfflineProtection() {
+        val status = SmsProtectionStatusResolver.resolve(
+            enabled = true,
+            permissions = SmsPermissionSnapshot(
+                smsGranted = true,
+                notificationGranted = true,
+                notificationsRequired = true,
+            ),
+            backendConfigured = false,
+            tokenConfigured = false,
+            isOnline = null,
+        )
+
+        assertEquals(SmsProtectionStatus.BACKEND_REQUIRED, status)
+    }
+
+    @Test
+    fun onlineWithConfigIsCloudActive() {
+        val status = SmsProtectionStatusResolver.resolve(
+            enabled = true,
+            permissions = SmsPermissionSnapshot(
+                smsGranted = true,
+                notificationGranted = true,
+                notificationsRequired = true,
+            ),
+            backendConfigured = true,
+            tokenConfigured = true,
+            isOnline = true,
+        )
+
+        assertEquals(SmsProtectionStatus.ACTIVE, status)
     }
 }

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence
 
@@ -22,7 +22,7 @@ from ..contracts import (
     AnalysisRequestContext, AnalysisResult, ProviderStatus, ProviderVerdict as V, RiskCategory, Signal, SignalSource,
 )
 from ..providers import (
-    ProviderOutcome, ThreatIntelClient, ThreatIntelRunner, Transport, UrllibTransport, UrlIntelOutcome, UrlMlConfig,
+    ClientConfig, GeminiClient, ProviderOutcome, ThreatIntelClient, ThreatIntelRunner, Transport, UrllibTransport, UrlIntelOutcome, UrlMlConfig,
     UrlMlProvider, build_clients, merge_outcomes,
 )
 from ..scoring import RiskEngine
@@ -61,6 +61,7 @@ class AnalysisService:
         self,
         *,
         clients: Sequence[ThreatIntelClient],
+        gemini: Optional[GeminiClient] = None,
         rules: Optional[MessageRuleAnalyzer] = None,
         engine: Optional[RiskEngine] = None,
         url_ml: Optional[UrlMlProvider] = None,
@@ -69,6 +70,7 @@ class AnalysisService:
     ) -> None:
         self.cfg = config or OrchestratorConfig()
         self._runner = ThreatIntelRunner(list(clients))
+        self._gemini = gemini
         self._sources = [c.source for c in clients]
         self._rules = rules or MessageRuleAnalyzer()
         self._engine = engine or RiskEngine()
@@ -83,10 +85,14 @@ class AnalysisService:
         clients = build_clients(settings, transport or UrllibTransport())
         cfg = OrchestratorConfig(max_message_chars=settings.max_message_chars, max_urls=settings.max_urls_per_message,
                                  total_deadline_seconds=settings.total_deadline_seconds)
-        return cls(clients=clients, url_ml=UrlMlProvider(UrlMlConfig.from_settings(settings)), config=cfg, **overrides)
+        gemini = GeminiClient(settings.gemini_api_key, transport or UrllibTransport(),
+                              model=settings.gemini_model,
+                              config=ClientConfig(timeout=settings.provider_timeout_seconds), enabled=settings.gemini_enabled)
+        return cls(clients=clients, gemini=gemini, url_ml=UrlMlProvider(UrlMlConfig.from_settings(settings)), config=cfg, **overrides)
 
     # ------------------------------------------------------------------------------------------------------------
-    def analyze(self, text: str, *, kind: str = "sms", sender: Optional[str] = None) -> AnalysisResult:
+    def analyze(self, text: str, *, kind: str = "sms", sender: Optional[str] = None,
+                allow_cloud_ai: bool = True, allow_external_url_intel: bool = True) -> AnalysisResult:
         if not isinstance(text, str):
             raise AnalysisInputError("invalid_text")
         if kind not in KINDS:
@@ -97,12 +103,37 @@ class AnalysisService:
             raise AnalysisInputError("message_too_long")
         started = self._clock()
 
+        # Run model advice alongside URL checks and keep it inside the request's total analysis budget.
+        gemini_ready = bool(self._gemini and self._gemini.configured)
+        gemini_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gemini") if gemini_ready and allow_cloud_ai else None
+        gemini_future = gemini_pool.submit(self._gemini.analyze, text) if gemini_pool and self._gemini else None
+        consent_status = None
+        if gemini_ready and not allow_cloud_ai and self._gemini is not None:
+            consent_status = ProviderStatus(
+                provider=SignalSource.GEMINI, verdict=V.DISABLED,
+                detail="user_consent_not_granted" if self._gemini.enabled else "provider_disabled",
+            )
+
         extraction = extract_urls(text, kind, self._url_cfg)
         processed = list(extraction.urls)
         results = [p.result for p in processed]
 
-        per_url = self._intel_for_all(processed)
+        per_url = self._intel_for_all(processed, allow_external_url_intel=allow_external_url_intel)
         signals, statuses = merge_outcomes(per_url)
+        if consent_status is not None:
+            statuses.append(consent_status)
+        if gemini_future is not None:
+            remaining = max(0.0, self.cfg.total_deadline_seconds - (self._clock() - started))
+            try:
+                model_out = gemini_future.result(timeout=remaining)
+            except FutureTimeout:
+                model_out = ProviderOutcome(ProviderStatus(provider=SignalSource.GEMINI, verdict=V.TIMEOUT, detail="deadline_exceeded"))
+            except Exception:
+                model_out = ProviderOutcome(ProviderStatus(provider=SignalSource.GEMINI, verdict=V.ERROR, detail="provider_error"))
+            if model_out.status.verdict != V.NOT_CONFIGURED:
+                signals.extend(model_out.signals)
+                statuses.append(model_out.status)
+            gemini_pool.shutdown(wait=False, cancel_futures=True)
 
         rules = self._rules.analyze(text, urls=results, sender=sender)
         rule_signals, rule_status = list(rules.signals), rules.status
@@ -122,20 +153,36 @@ class AnalysisService:
                  extraction.truncated, int((self._clock() - started) * 1000))
         return result
 
+    def analyze_email(self, *, sender: str, subject: str, body: str,
+                      allow_cloud_ai: bool = False, allow_external_url_intel: bool = True) -> AnalysisResult:
+        """Analyze structured email fields through the shared rules, providers and RiskEngine."""
+        if not all(isinstance(value, str) for value in (sender, subject, body)):
+            raise AnalysisInputError("invalid_email")
+        text = f"Subject: {subject}\n\n{body}"
+        return self.analyze(text, kind="email", sender=sender or None, allow_cloud_ai=allow_cloud_ai,
+                            allow_external_url_intel=allow_external_url_intel)
+
     # ------------------------------------------------------------------------------------------------------------
-    def _intel_for_all(self, processed: List[ProcessedUrl]) -> List[UrlIntelOutcome]:
+    def _intel_for_all(self, processed: List[ProcessedUrl], *, allow_external_url_intel: bool = True) -> List[UrlIntelOutcome]:
         if not processed:
             return []
         budget = self.cfg.total_deadline_seconds
         with ThreadPoolExecutor(max_workers=len(processed), thread_name_prefix="url") as pool:
-            futures = [pool.submit(self._intel_for_one, p, budget) for p in processed]
+            futures = [pool.submit(self._intel_for_one, p, budget, allow_external_url_intel) for p in processed]
             return [f.result() for f in futures]  # _intel_for_one never raises
 
-    def _intel_for_one(self, p: ProcessedUrl, budget: float) -> UrlIntelOutcome:
+    def _intel_for_one(self, p: ProcessedUrl, budget: float, allow_external_url_intel: bool = True) -> UrlIntelOutcome:
         url_id = p.result.url_id
         try:
-            out = self._runner.check_url(p, budget)
-            by_source: Dict[SignalSource, ProviderOutcome] = dict(out.by_source)
+            if allow_external_url_intel:
+                out = self._runner.check_url(p, budget)
+                by_source: Dict[SignalSource, ProviderOutcome] = dict(out.by_source)
+            else:
+                by_source = {
+                    source: ProviderOutcome(ProviderStatus(provider=source, verdict=V.SKIPPED_PRIVACY,
+                                                           detail="user_consent_not_granted"))
+                    for source in self._sources
+                }
         except Exception as exc:  # noqa: BLE001 - one broken URL must not take the whole analysis down
             log.warning("threat-intel fan-out failed kind=%s", type(exc).__name__)
             by_source = {s: ProviderOutcome(ProviderStatus(provider=s, verdict=V.ERROR, detail=_TI_FAILURE_DETAIL)) for s in self._sources}

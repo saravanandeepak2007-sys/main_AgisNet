@@ -228,9 +228,13 @@ class RiskEngine:
         answered: List[SignalSource] = []
         failed: Dict[str, str] = {}
         missing: List[SignalSource] = []
-        for src in applicable:
+        for src in list(applicable):
             st = status_map.get(src)
             if st is not None:
+                if st.verdict == ProviderVerdict.DISABLED:
+                    applicable.remove(src)
+                    not_applicable.append(src)
+                    continue
                 if st.answered:
                     answered.append(src)
                 else:

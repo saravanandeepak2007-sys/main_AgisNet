@@ -15,7 +15,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 from ..analyzers.urls.models import ProcessedUrl, UrlResult
 from ..contracts import ProviderStatus, ProviderVerdict as V, Signal, SignalSource
 from .base import ClientConfig, ProviderOutcome, ThreatIntelClient, outcome
-from .clients import UrlhausClient, UrlscanClient, UrlscanConfig, VirusTotalClient, WebRiskClient
+from .clients import SafeBrowsingClient, UrlhausClient, UrlscanClient, UrlscanConfig, VirusTotalClient, WebRiskClient
 from .transport import Transport
 
 log = logging.getLogger("agisnet.providers.runner")
@@ -55,7 +55,7 @@ class ThreatIntelRunner:
 
 
 _RANK = {V.LISTED: 0, V.SUSPICIOUS: 1, V.UNKNOWN: 2, V.ERROR: 2, V.TIMEOUT: 2, V.RATE_LIMITED: 2, V.UNAVAILABLE: 2,
-         V.NOT_CONFIGURED: 2, V.SKIPPED_PRIVACY: 2, V.NOT_LISTED: 3, V.CLEAN: 4}
+         V.NOT_CONFIGURED: 2, V.SKIPPED_PRIVACY: 2, V.NOT_LISTED: 3, V.CLEAN: 4, V.DISABLED: 5}
 
 
 def merge_outcomes(per_url: Sequence[UrlIntelOutcome]) -> Tuple[List[Signal], List[ProviderStatus]]:
@@ -85,9 +85,15 @@ def build_clients(settings, transport: Transport, *, urlscan: Optional[UrlscanCo
     """Create the four clients from Settings (SecretStr keys). Nothing is called here. urlscan submissions stay OFF unless enabled."""
     t = settings.provider_timeout_seconds
     common = dict(clock=clock, sleep=sleep)
-    return [
-        WebRiskClient(settings.web_risk_api_key, transport, ClientConfig(timeout=t), **common),
-        UrlhausClient(settings.urlhaus_auth_key, transport, ClientConfig(timeout=t), **common),
-        VirusTotalClient(settings.virustotal_api_key, transport, ClientConfig(timeout=t, quota_per_minute=4, quota_per_day=500), **common),  # public-API limits
-        UrlscanClient(settings.urlscan_api_key, transport, ClientConfig(timeout=t), urlscan=urlscan or UrlscanConfig(), **common),
+    clients = [
+        WebRiskClient(settings.web_risk_api_key, transport, ClientConfig(timeout=t, enabled=settings.web_risk_enabled), **common),
+        UrlhausClient(settings.urlhaus_auth_key, transport, ClientConfig(timeout=t, enabled=settings.urlhaus_enabled), **common),
+        VirusTotalClient(settings.virustotal_api_key, transport, ClientConfig(timeout=t, enabled=settings.virustotal_enabled,
+                                                                               quota_per_minute=4, quota_per_day=500), **common),
+        UrlscanClient(settings.urlscan_api_key, transport, ClientConfig(timeout=t, enabled=settings.urlscan_enabled),
+                      urlscan=urlscan or UrlscanConfig(), **common),
     ]
+    if settings.google_safe_browsing_api_key is not None:
+        clients.append(SafeBrowsingClient(settings.google_safe_browsing_api_key, transport,
+                                          ClientConfig(timeout=t, enabled=settings.safe_browsing_enabled, quota_per_minute=60), **common))
+    return clients

@@ -25,7 +25,8 @@ CANARY_MESSAGE = (f"Dear customer your SBI A/c {CANARY_ACCT} will be blocked. Sh
 
 
 def make_settings(**kw) -> Settings:
-    base = {"app_token_secret": SECRET, **KEYS}
+    base = {"app_token_secret": SECRET, "web_risk_enabled": True, "virustotal_enabled": True,
+            "urlhaus_enabled": True, "urlscan_enabled": True, **KEYS}
     base.update(kw)
     return Settings(_env_file=None, **{k: v for k, v in base.items() if v is not None})
 

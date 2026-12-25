@@ -24,6 +24,27 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class AgisNetApiIntegrationTest {
     @Test
+    fun invalidGmailMessageCannotSupplyAVerdict() {
+        for (response in listOf(
+            """{"id":"different","completeness":"full_text","analysis_status":"completed","analysis_result":{}}""",
+            """{"id":"expected","completeness":"metadata_only","analysis_status":"rejected","analysis_result":{}}""",
+            """{"id":"expected","completeness":"full_text","analysis_status":"completed"}""",
+        )) {
+            val client = AgisNetApiClient(MockEngine { respond(response, HttpStatusCode.OK, versionHeaders()) })
+            try {
+                assertThrows(InvalidBackendResponseException::class.java) {
+                    runBlocking {
+                        client.analyzeGmailMessage("https://api.example.test", "synthetic",
+                            "11111111-1111-1111-1111-111111111111", "expected")
+                    }
+                }
+            } finally {
+                client.close()
+            }
+        }
+    }
+
+    @Test
     fun gmailRoutesUseExistingInstallBearerAndKeepCloudConsentSeparate() = runBlocking {
         val requests = mutableListOf<HttpRequestData>()
         val client = AgisNetApiClient(
@@ -52,6 +73,67 @@ class AgisNetApiIntegrationTest {
             assertTrue(requests.all { it.headers[HttpHeaders.Authorization] == "Bearer $token" })
             assertEquals("true", Json.parseToJsonElement((requests[0].body as TextContent).text).jsonObject.getValue("consent").jsonPrimitive.content)
             assertEquals("true", Json.parseToJsonElement((requests[1].body as TextContent).text).jsonObject.getValue("enabled").jsonPrimitive.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun fullContentConsentAndPerMessageAnalyzeUseAuthenticatedGmailRoutes() = runBlocking {
+        val connectionId = "11111111-1111-1111-1111-111111111111"
+        val messageId = "message_123-abc"
+        val requests = mutableListOf<HttpRequestData>()
+        val client = AgisNetApiClient(
+            MockEngine { request ->
+                requests += request
+                val response = when (request.url.encodedPath) {
+                    "/v1/email/connections/$connectionId/full-content-consent" ->
+                        """{"id":"$connectionId","account_email":"synthetic@example.test","status":"connected","sync_status":"metadata_only","full_content_consent":true,"cloud_analysis_consent":false}"""
+                    "/v1/email/connections/$connectionId/messages/$messageId/analyze" ->
+                        """{"id":"$messageId","sender":"synthetic@example.test","subject":"Synthetic subject","completeness":"full_text","analysis_status":"completed","analysis_result":{"risk_level":"medium","risk_score":50}}"""
+                    else -> error("Unexpected synthetic Gmail API path")
+                }
+                respond(response, HttpStatusCode.OK, versionHeaders())
+            },
+        )
+        try {
+            val token = "agt1.synthetic.install.signature"
+            val consent = client.setGmailFullContentConsent("https://api.example.test", token, connectionId, true)
+            val analyzed = client.analyzeGmailMessage("https://api.example.test", token, connectionId, messageId)
+
+            assertTrue(consent.fullContentConsent)
+            assertFalse(consent.cloudAnalysisConsent)
+            assertEquals(messageId, analyzed.id)
+            assertEquals(listOf(HttpMethod.Put, HttpMethod.Post), requests.map { it.method })
+            assertEquals(
+                listOf(
+                    "/v1/email/connections/$connectionId/full-content-consent",
+                    "/v1/email/connections/$connectionId/messages/$messageId/analyze",
+                ),
+                requests.map { it.url.encodedPath },
+            )
+            assertTrue(requests.all { it.headers[HttpHeaders.Authorization] == "Bearer $token" })
+            val consentBody = Json.parseToJsonElement((requests[0].body as TextContent).text).jsonObject
+            assertEquals("true", consentBody.getValue("enabled").jsonPrimitive.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun perMessageAnalyzeRejectsUnsafeMessageIdBeforeSendingRequest() {
+        val client = AgisNetApiClient(MockEngine { error("Unsafe message ID must not trigger a request") })
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    client.analyzeGmailMessage(
+                        "https://api.example.test",
+                        "agt1.synthetic.install.signature",
+                        "11111111-1111-1111-1111-111111111111",
+                        "../outside",
+                    )
+                }
+            }
         } finally {
             client.close()
         }

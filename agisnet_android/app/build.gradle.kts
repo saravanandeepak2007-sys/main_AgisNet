@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.kotlinCompose)
@@ -5,9 +7,18 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-val configuredBackendUrl = providers.gradleProperty("agisnetBackendUrl")
-    .orElse("https://main-agisnet.onrender.com")
-    .get()
+val environmentName = providers.gradleProperty("agisnetEnvironment").orNull
+require(environmentName == null || environmentName == "staging") { "Unknown agisnetEnvironment" }
+val stagingBuild = environmentName == "staging"
+val productionOrigin = "https://main-agisnet.onrender.com"
+val configuredBackendUrl = providers.gradleProperty("agisnetBackendUrl").orNull
+    ?: if (stagingBuild) error("Staging requires an explicit agisnetBackendUrl") else productionOrigin
+if (stagingBuild) {
+    val origin = runCatching { URI(configuredBackendUrl) }.getOrNull()
+    require(origin?.host != null && configuredBackendUrl == "https://${origin.host}" &&
+        !origin.host.endsWith(".") && !configuredBackendUrl.equals(productionOrigin, ignoreCase = true)
+    ) { "Supply an approved staging HTTPS origin without path or credentials" }
+}
 val escapedBackendUrl = configuredBackendUrl
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
@@ -18,7 +29,8 @@ android {
     compileSdkExtension = 19
 
     defaultConfig {
-        applicationId = "com.agisnet"
+        applicationId = if (stagingBuild) "com.agisnet.staging" else "com.agisnet"
+        buildConfigField("boolean", "STAGING", stagingBuild.toString())
         minSdk = 26
         targetSdk = 36
         versionCode = 1

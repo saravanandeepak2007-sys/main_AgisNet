@@ -13,10 +13,11 @@ private val Context.agisNetPreferences by preferencesDataStore(name = "agisnet_c
 
 class ConnectionSettingsStore(private val dataStore: DataStore<Preferences>) {
     val backendUrl: Flow<String?> = dataStore.data.map { preferences ->
-        preferences[BACKEND_URL]
+        if (com.agisnet.BuildConfig.STAGING) com.agisnet.BuildConfig.BACKEND_BASE_URL else preferences[BACKEND_URL]
     }
 
     suspend fun saveBackendUrl(value: String) {
+        if (com.agisnet.BuildConfig.STAGING) return
         dataStore.edit { preferences ->
             preferences[BACKEND_URL] = value
         }

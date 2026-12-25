@@ -24,6 +24,7 @@ from .transport import HttpRequest, HttpResponse
 
 _SAFE_TOKEN = re.compile(r"^[A-Z_]{3,40}$")
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_SAFE_BROWSING_TYPES = frozenset({"MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION"})
 
 
 def _signal(source: SignalSource, category: RiskCategory, code: str, strength: float, note: str = "") -> Signal:
@@ -63,6 +64,43 @@ class WebRiskClient(ThreatIntelClient):
         cat = RiskCategory.PHISHING if "SOCIAL_ENGINEERING" in types else RiskCategory.MALICIOUS_URL
         return outcome(self.source, V.LISTED, "web_risk_match",
                        [_signal(self.source, cat, "WEB_RISK_LISTED", 1.0, "types=" + ",".join(sorted(set(types))))])
+
+
+# ------------------------------------------------------------------------------------ Google Safe Browsing v4
+class SafeBrowsingClient(ThreatIntelClient):
+    """Safe Browsing lookup. URLs and the API key are sent to Google in the HTTPS query/body request."""
+    source = SignalSource.SAFE_BROWSING
+
+    def _build_request(self, scan_url: str, key: str) -> HttpRequest:
+        url = "https://safebrowsing.googleapis.com/v4/threatMatches:find?" + urllib.parse.urlencode({"key": key})
+        payload = {
+            "client": {"clientId": "agisnet", "clientVersion": "1.0"},
+            "threatInfo": {
+                "threatTypes": ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION"],
+                "platformTypes": ["ANY_PLATFORM"], "threatEntryTypes": ["URL"],
+                "threatEntries": [{"url": scan_url}],
+            },
+        }
+        return HttpRequest("POST", url, {"Content-Type": "application/json", "Accept": "application/json"},
+                           json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+
+    def _interpret(self, resp: HttpResponse, result: UrlResult) -> ProviderOutcome:
+        data = parse_json_object(resp)
+        matches = data.get("matches", [])
+        if not isinstance(matches, list):
+            raise BadResponse("matches")
+        if not matches:
+            return outcome(self.source, V.NOT_LISTED, "safe_browsing_no_match")
+        valid = [m for m in matches if isinstance(m, dict) and isinstance(m.get("threatType"), str)
+                 and isinstance(m.get("threatEntryType"), str)]
+        if len(valid) != len(matches):
+            raise BadResponse("match_shape")
+        if any(m["threatType"] not in _SAFE_BROWSING_TYPES or m["threatEntryType"] != "URL" for m in valid):
+            raise BadResponse("match_type")
+        types = sorted({m["threatType"] for m in valid})
+        return outcome(self.source, V.LISTED, "safe_browsing_match",
+                       [_signal(self.source, RiskCategory.MALICIOUS_URL, "SAFE_BROWSING_LISTED", 1.0,
+                                "types=" + ",".join(types)[:100])])
 
 
 # ------------------------------------------------------------------------------------------ VirusTotal
@@ -167,6 +205,8 @@ class UrlscanClient(ThreatIntelClient):
                            {"api-key": key, "Content-Type": "application/json", "Accept": "application/json"}, body)
 
     def check(self, url: Union[ProcessedUrl, UrlResult], deadline: Optional[float] = None) -> ProviderOutcome:
+        if self._secret() is not None and not self.config.enabled:
+            return self._fail(V.DISABLED, "provider_disabled")
         if self._secret() is not None and not self.us.submit_enabled:
             return self._fail(V.NOT_CONFIGURED, "urlscan_submit_disabled")
         gate = self._gate(url)

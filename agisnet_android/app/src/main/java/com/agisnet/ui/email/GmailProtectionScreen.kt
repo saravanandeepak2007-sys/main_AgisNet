@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,7 +53,7 @@ import com.agisnet.ui.components.SectionTitle
 import com.agisnet.ui.components.StatusPill
 
 @Composable
-fun GmailProtectionRoute(onBack: () -> Unit) {
+fun GmailProtectionRoute(onBack: () -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val application = context.applicationContext as AgisNetApplication
     val factory = remember(application) { GmailProtectionViewModelFactory(application) }
@@ -76,9 +77,14 @@ fun GmailProtectionRoute(onBack: () -> Unit) {
         state = state,
         onRefresh = viewModel::refresh,
         onConnect = viewModel::connect,
-        onConsentChanged = viewModel::setCloudConsent,
+        onFullContentConsentChanged = viewModel::setFullContentConsent,
+        onCloudAiConsentChanged = viewModel::setCloudConsent,
+        onExternalUrlConsentChanged = viewModel::setExternalUrlConsent,
         onSync = viewModel::sync,
+        onLoadMoreMessages = viewModel::loadMoreMessages,
+        onAnalyzeMessage = viewModel::analyzeMessage,
         onDisconnect = viewModel::disconnect,
+        onOpenSettings = onOpenSettings,
     )
 }
 
@@ -87,11 +93,17 @@ fun GmailProtectionScreen(
     state: GmailProtectionState,
     onRefresh: () -> Unit,
     onConnect: () -> Unit,
-    onConsentChanged: (String, Boolean) -> Unit,
+    onFullContentConsentChanged: (String, Boolean) -> Unit,
+    onCloudAiConsentChanged: (String, Boolean) -> Unit,
+    onExternalUrlConsentChanged: (String, Boolean) -> Unit,
     onSync: (String) -> Unit,
+    onLoadMoreMessages: (String) -> Unit,
+    onAnalyzeMessage: (String, String) -> Unit,
     onDisconnect: (String) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var gmailConsent by rememberSaveable { mutableStateOf(false) }
+    var messageSearch by rememberSaveable { mutableStateOf("") }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -109,21 +121,36 @@ fun GmailProtectionScreen(
         }
         item {
             GlowCard(tone = GlowTone.NEUTRAL) {
-                Text("Gmail access and permission to analyze email content in AgisNet's backend are separate choices. Attachments are not downloaded and links are never opened.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Sync stores metadata only. Body analysis is off by default on the server. With full-content consent, tapping Analyze checks the message structure before requesting text. Attachment isolation depends on Gmail correctly identifying and returning only the requested parts. Links are never opened.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Switch(checked = gmailConsent, onCheckedChange = { gmailConsent = it })
                     Text("I agree to connect this Gmail account for read-only message synchronization.", style = MaterialTheme.typography.bodyMedium)
                 }
                 Spacer(Modifier.height(10.dp))
-                AgisButton(onClick = onConnect, enabled = gmailConsent && !state.loading && state.online, modifier = Modifier.fillMaxWidth()) { Text("Connect Gmail") }
-                if (!state.online) {
+                AgisButton(
+                    onClick = onConnect,
+                    enabled = gmailConsent && !state.loading && state.connectivityKnown && state.online,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Connect Gmail") }
+                if (!state.connectivityKnown) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Checking internet connection before enabling Gmail authorization.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (!state.online) {
                     Spacer(Modifier.height(8.dp))
                     Text("Connecting or synchronizing Gmail requires internet access. No local fallback will be presented as a Gmail scan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        state.error?.let { error -> item { GlowCard(tone = GlowTone.DANGER) { Text(error, color = MaterialTheme.colorScheme.error) } } }
+        state.error?.let { error ->
+            item {
+                GlowCard(tone = GlowTone.DANGER) {
+                    Text(error, color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(8.dp))
+                    AgisButton(onClick = onOpenSettings, variant = AgisButtonVariant.SECONDARY) { Text("Open connection settings") }
+                }
+            }
+        }
         state.message?.let { msg -> item { GlowCard(tone = GlowTone.SAFE) { Text(msg, color = MaterialTheme.colorScheme.primary) } } }
         if (state.loading) item {
             GlowCard(tone = GlowTone.CYAN) {
@@ -136,13 +163,32 @@ fun GmailProtectionScreen(
         if (state.connections.isEmpty()) {
             item { GlowCard(tone = GlowTone.NEUTRAL) { Text("No Gmail accounts are connected.", style = MaterialTheme.typography.bodyMedium) } }
         }
+        if (state.connections.isNotEmpty()) item {
+            OutlinedTextField(
+                value = messageSearch,
+                onValueChange = { messageSearch = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Search synchronized sender and subject") },
+                singleLine = true,
+            )
+        }
         items(state.connections, key = { it.id }) { connection ->
+            val filteredMessages = state.messagesByConnection[connection.id].orEmpty().filter { message ->
+                val needle = messageSearch.trim().lowercase()
+                needle.isEmpty() || "${message.sender.orEmpty()} ${message.subject.orEmpty()}".lowercase().contains(needle)
+            }
             GmailConnectionCard(
                 connection = connection,
-                messages = state.messagesByConnection[connection.id].orEmpty(),
+                messages = filteredMessages,
+                canLoadMore = state.nextMessagePageByConnection.containsKey(connection.id),
                 online = state.online,
-                onConsentChanged = { enabled -> onConsentChanged(connection.id, enabled) },
+                onFullContentConsentChanged = { enabled -> onFullContentConsentChanged(connection.id, enabled) },
+                onCloudAiConsentChanged = { enabled -> onCloudAiConsentChanged(connection.id, enabled) },
+                onExternalUrlConsentChanged = { enabled -> onExternalUrlConsentChanged(connection.id, enabled) },
+                onReconnect = onConnect,
                 onSync = { onSync(connection.id) },
+                onLoadMoreMessages = { onLoadMoreMessages(connection.id) },
+                onAnalyzeMessage = { messageId -> onAnalyzeMessage(connection.id, messageId) },
                 onDisconnect = { onDisconnect(connection.id) },
                 busy = state.loading,
             )
@@ -154,9 +200,15 @@ fun GmailProtectionScreen(
 private fun GmailConnectionCard(
     connection: GmailConnectionDto,
     messages: List<GmailMessageDto>,
+    canLoadMore: Boolean,
     online: Boolean,
-    onConsentChanged: (Boolean) -> Unit,
+    onFullContentConsentChanged: (Boolean) -> Unit,
+    onCloudAiConsentChanged: (Boolean) -> Unit,
+    onExternalUrlConsentChanged: (Boolean) -> Unit,
+    onReconnect: () -> Unit,
     onSync: () -> Unit,
+    onLoadMoreMessages: () -> Unit,
+    onAnalyzeMessage: (String) -> Unit,
     onDisconnect: () -> Unit,
     busy: Boolean,
 ) {
@@ -167,37 +219,94 @@ private fun GmailConnectionCard(
                     Text(connection.accountEmail, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("Connection: ${connection.status} • Sync: ${connection.syncStatus}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                StatusPill(if (connection.cloudAnalysisConsent) "Cloud analysis on" else "Metadata only", if (connection.cloudAnalysisConsent) GlowTone.CYAN else GlowTone.NEUTRAL, dot = false)
+                StatusPill(if (connection.fullContentConsent) "Full content access" else "Metadata only", if (connection.fullContentConsent) GlowTone.CYAN else GlowTone.NEUTRAL, dot = false)
             }
             connection.lastErrorCode?.let { Text("Latest status code: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (connection.status == "reauth_required") {
+                Text("Google authorization must be renewed before Gmail can be read.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                AgisButton(onClick = onReconnect, enabled = online && !busy, variant = AgisButtonVariant.SECONDARY) {
+                    Text("Reconnect Gmail")
+                }
+            }
             HorizontalDivider()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Switch(checked = connection.cloudAnalysisConsent, onCheckedChange = onConsentChanged, enabled = !busy)
+                Switch(checked = connection.fullContentConsent, onCheckedChange = onFullContentConsentChanged,
+                    enabled = !busy && online && connection.status == "connected")
                 Column {
-                    Text("Allow cloud email analysis")
-                    Text("Off means metadata only. When on, email text is sent to AgisNet's backend for analysis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Allow full message reads")
+                    Text("Off by default. When on, message text is fetched only after you tap Analyze.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Switch(
+                    checked = connection.cloudAnalysisConsent,
+                    onCheckedChange = onCloudAiConsentChanged,
+                    enabled = !busy && online && connection.status == "connected" && connection.fullContentConsent,
+                )
+                Column {
+                    Text("Allow Gemini email-text analysis")
+                    Text(
+                        "Requires full-content access. If enabled and Gemini is active, message text is sent to Google Gemini.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Switch(
+                    checked = connection.externalUrlAnalysisConsent,
+                    onCheckedChange = onExternalUrlConsentChanged,
+                    enabled = !busy && online && connection.status == "connected" && connection.fullContentConsent,
+                )
+                Column {
+                    Text("Allow external URL reputation checks")
+                    Text(
+                        "Requires full-content access. If enabled, URLs extracted from a message you analyze may be sent to configured reputation providers. Message text is not sent by this setting.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AgisButton(onClick = onSync, enabled = online && !busy, variant = AgisButtonVariant.SECONDARY) { Text("Sync now") }
+                AgisButton(onClick = onSync, enabled = online && !busy && connection.status == "connected", variant = AgisButtonVariant.SECONDARY) { Text("Sync now") }
                 AgisButton(onClick = onDisconnect, enabled = !busy, variant = AgisButtonVariant.GHOST) { Text("Disconnect and delete") }
             }
             if (messages.isEmpty()) Text("No synchronized message metadata.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            messages.forEach { email -> GmailMessageCard(email) }
+            messages.forEach { email ->
+                GmailMessageCard(
+                    email = email,
+                    canAnalyze = connection.fullContentConsent && connection.status == "connected",
+                    online = online,
+                    busy = busy,
+                    onAnalyze = { onAnalyzeMessage(email.id) },
+                )
+            }
+            if (canLoadMore) {
+                AgisButton(onClick = onLoadMoreMessages, enabled = online && !busy, variant = AgisButtonVariant.SECONDARY) {
+                    Text("Load more messages")
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun GmailMessageCard(email: GmailMessageDto) {
+private fun GmailMessageCard(email: GmailMessageDto, canAnalyze: Boolean, online: Boolean, busy: Boolean, onAnalyze: () -> Unit) {
     GlowCard(tone = GlowTone.NEUTRAL, contentPadding = PaddingValues(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(email.subject?.takeIf { it.isNotBlank() } ?: "(no subject)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             email.sender?.takeIf { it.isNotBlank() }?.let { Text("From: $it", style = MaterialTheme.typography.bodySmall) }
             email.receivedAt?.let { Text("Received: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text("Analysis status: ${email.analysisStatus}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (canAnalyze) {
+                AgisButton(onClick = onAnalyze, enabled = online && !busy, variant = AgisButtonVariant.SECONDARY) {
+                    Text(if (email.analysisStatus == "completed") "Analyze again" else "Analyze email")
+                }
+            } else {
+                Text("Enable full-content access above to request an analysis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
-            val result = GmailAnalysisResultParser.parse(email.analysisResult)
+            val result = GmailAnalysisResultParser.parse(email.analysisResult.takeIf { email.analysisStatus == "completed" })
             when {
                 email.analysisResult == null -> Text(analysisUnavailableMessage(email.analysisStatus), style = MaterialTheme.typography.bodySmall)
                 result == null -> Text("Analysis details could not be displayed. Refresh to try again.", color = MaterialTheme.colorScheme.error)
@@ -232,8 +341,11 @@ private fun GmailAnalysisResultCard(result: GmailAnalysisResultDto) {
         if (classification == GmailRiskClassification.UNKNOWN) {
             Text("This response has no recognized risk classification. Do not treat it as a safe result.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        if (classification == GmailRiskClassification.LOW && result.lowRiskAssurance in setOf("limited", "none")) {
-            Text("Some checks were incomplete; a low score is not a guarantee of safety.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (classification == GmailRiskClassification.LOW) {
+            Text("No strong threat indicators detected; this is not proof that the email is safe.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (result.lowRiskAssurance in setOf("limited", "none")) {
+                Text("Some checks were incomplete.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         val reasons = result.reasons.filter { !it.title.isNullOrBlank() || !it.message.isNullOrBlank() }
         if (reasons.isNotEmpty()) {
@@ -268,6 +380,9 @@ private fun GmailAnalysisResultCard(result: GmailAnalysisResultDto) {
 private fun analysisUnavailableMessage(status: String): String = when (status.lowercase()) {
     "not_consented", "not_requested" -> "Metadata is available. Email content has not been analyzed."
     "no_body" -> "No readable email text was available for analysis."
+    "mime_unsupported" -> "This message contains unsupported MIME parts. Body data was not requested."
+    "content_too_large" -> "Message text exceeds the safe analysis limit. No result was produced."
+    "mime_malformed" -> "The message MIME structure could not be read safely. No result was produced."
     "analysis_unavailable" -> "Email analysis is currently unavailable."
     else -> "No analysis result is available. This message has not been marked safe."
 }

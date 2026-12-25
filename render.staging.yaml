@@ -1,0 +1,126 @@
+services:
+- type: web
+  name: agisnet-staging-backend
+  runtime: python
+  branch: staging/gmail
+  region: singapore
+  plan: starter
+  autoDeployTrigger: 'off'
+  rootDir: agisnet_backend
+  buildCommand: pip install -r requirements.txt
+  startCommand: python -m agisnet.api.server
+  healthCheckPath: /ready
+  envVars:
+  - key: AGISNET_ENV
+    value: staging
+  - key: AGISNET_EMAIL_BODY_ANALYSIS_ENABLED
+    value: 'false'
+  - key: AGISNET_GEMINI_ENABLED
+    value: 'false'
+  - key: AGISNET_SAFE_BROWSING_ENABLED
+    value: 'false'
+  - key: AGISNET_STAGING_DATABASE_NAME
+    value: agisnet_staging
+  - key: AGISNET_STAGING_GOOGLE_PROJECT_ID
+    value: agisnet-staging
+  - key: AGISNET_GOOGLE_PUBSUB_TOPIC
+    value: projects/agisnet-staging/topics/agisnet-staging-gmail
+  - key: AGISNET_GOOGLE_PUBSUB_SUBSCRIPTION
+    value: projects/agisnet-staging/subscriptions/agisnet-staging-gmail-push
+  - key: AGISNET_GOOGLE_PUBSUB_SERVICE_ACCOUNT
+    value: agisnet-staging-push@agisnet-staging.iam.gserviceaccount.com
+  - key: AGISNET_STAGING_BACKEND_ORIGIN
+    sync: false
+  - key: AGISNET_STAGING_DATABASE_HOST
+    sync: false
+  - key: AGISNET_DATABASE_URL
+    sync: false
+  - key: AGISNET_APP_TOKEN_SECRET
+    sync: false
+  - key: AGISNET_EMAIL_TOKEN_ENCRYPTION_KEY
+    sync: false
+  - key: AGISNET_GOOGLE_OAUTH_CLIENT_ID
+    sync: false
+  - key: AGISNET_GOOGLE_OAUTH_CLIENT_SECRET
+    sync: false
+  - key: AGISNET_GOOGLE_OAUTH_REDIRECT_URI
+    sync: false
+  - key: AGISNET_GOOGLE_PUBSUB_AUDIENCE
+    sync: false
+  - key: AGISNET_EMAIL_WEBHOOK_PUBLIC_URL
+    sync: false
+- type: web
+  name: agisnet-staging-frontend
+  runtime: node
+  branch: staging/gmail
+  region: singapore
+  plan: starter
+  autoDeployTrigger: 'off'
+  rootDir: agisnet_frontend
+  buildCommand: npm ci --include=dev && npm run build
+  startCommand: npm start
+  healthCheckPath: /health
+  envVars:
+  - key: AGISNET_ENV
+    value: staging
+  - key: AGISNET_STAGING_BACKEND_ORIGIN
+    sync: false
+  - key: AGISNET_BACKEND_URL
+    sync: false
+- type: cron
+  name: agisnet-staging-maintenance
+  runtime: python
+  branch: staging/gmail
+  region: singapore
+  plan: starter
+  autoDeployTrigger: 'off'
+  rootDir: agisnet_backend
+  buildCommand: pip install -r requirements.txt
+  startCommand: python -m agisnet.email.maintenance
+  schedule: 17 * * * *
+  envVars:
+  - key: AGISNET_ENV
+    value: staging
+  - key: AGISNET_EMAIL_BODY_ANALYSIS_ENABLED
+    value: 'false'
+  - key: AGISNET_GEMINI_ENABLED
+    value: 'false'
+  - key: AGISNET_SAFE_BROWSING_ENABLED
+    value: 'false'
+  - key: AGISNET_STAGING_DATABASE_NAME
+    value: agisnet_staging
+  - key: AGISNET_STAGING_GOOGLE_PROJECT_ID
+    value: agisnet-staging
+  - key: AGISNET_GOOGLE_PUBSUB_TOPIC
+    value: projects/agisnet-staging/topics/agisnet-staging-gmail
+  - key: AGISNET_GOOGLE_PUBSUB_SUBSCRIPTION
+    value: projects/agisnet-staging/subscriptions/agisnet-staging-gmail-push
+  - key: AGISNET_GOOGLE_PUBSUB_SERVICE_ACCOUNT
+    value: agisnet-staging-push@agisnet-staging.iam.gserviceaccount.com
+  - key: AGISNET_STAGING_BACKEND_ORIGIN
+    sync: false
+  - key: AGISNET_STAGING_DATABASE_HOST
+    sync: false
+  - key: AGISNET_DATABASE_URL
+    sync: false
+  - key: AGISNET_APP_TOKEN_SECRET
+    sync: false
+  - key: AGISNET_EMAIL_TOKEN_ENCRYPTION_KEY
+    sync: false
+  - key: AGISNET_GOOGLE_OAUTH_CLIENT_ID
+    sync: false
+  - key: AGISNET_GOOGLE_OAUTH_CLIENT_SECRET
+    sync: false
+  - key: AGISNET_GOOGLE_OAUTH_REDIRECT_URI
+    sync: false
+  - key: AGISNET_GOOGLE_PUBSUB_AUDIENCE
+    sync: false
+  - key: AGISNET_EMAIL_WEBHOOK_PUBLIC_URL
+    sync: false
+databases:
+- name: agisnet-staging-db
+  databaseName: agisnet_staging
+  region: singapore
+  plan: basic-1gb
+  diskSizeGB: 1
+  ipAllowList: []

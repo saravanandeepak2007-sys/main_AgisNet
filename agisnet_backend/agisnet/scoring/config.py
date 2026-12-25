@@ -22,12 +22,14 @@ class SourceConfig(BaseModel):
 def _default_sources() -> Dict[SignalSource, SourceConfig]:
     return {
         SignalSource.WEB_RISK: SourceConfig(weight_points=90, coverage_weight=1.0, needs_url=True),
+        SignalSource.SAFE_BROWSING: SourceConfig(weight_points=90, coverage_weight=0.8, needs_url=True, expected=False),
         SignalSource.URLHAUS: SourceConfig(weight_points=90, coverage_weight=0.8, needs_url=True),
         SignalSource.VIRUSTOTAL: SourceConfig(weight_points=80, coverage_weight=1.0, needs_url=True),
         SignalSource.URLSCAN: SourceConfig(weight_points=60, coverage_weight=0.6, needs_url=True),
         SignalSource.URL_ML: SourceConfig(weight_points=40, coverage_weight=0.3, needs_url=True),
         SignalSource.MESSAGE_RULES: SourceConfig(weight_points=70, coverage_weight=1.0),
         SignalSource.TEXT_ML: SourceConfig(weight_points=40, coverage_weight=0.5, expected=False),
+        SignalSource.GEMINI: SourceConfig(weight_points=40, coverage_weight=0.5, expected=False),
     }
 
 

@@ -74,7 +74,9 @@ data class GmailConnectionDto(
     @SerialName("account_email") val accountEmail: String,
     val status: String,
     @SerialName("sync_status") val syncStatus: String,
+    @SerialName("full_content_consent") val fullContentConsent: Boolean = false,
     @SerialName("cloud_analysis_consent") val cloudAnalysisConsent: Boolean,
+    @SerialName("external_url_analysis_consent") val externalUrlAnalysisConsent: Boolean = false,
     @SerialName("last_synced_at") val lastSyncedAt: String? = null,
     @SerialName("watch_expiration_at") val watchExpirationAt: String? = null,
     @SerialName("last_error_code") val lastErrorCode: String? = null,
@@ -90,7 +92,10 @@ data class GmailSyncResponseDto(val processed: Int, @SerialName("metadata_only")
 data class GmailDisconnectResponseDto(val status: String)
 
 @Serializable
-data class GmailMessageListDto(val messages: List<GmailMessageDto> = emptyList())
+data class GmailMessageListDto(
+    val messages: List<GmailMessageDto> = emptyList(),
+    @SerialName("next_page_token") val nextPageToken: String? = null,
+)
 
 @Serializable
 data class GmailMessageDto(

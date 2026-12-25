@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from ..core.settings import get_settings
 from .crypto import EmailTokenCipher
-from .database import create_database_engine, create_session_factory
+from .database import create_database_engine, create_session_factory, normalize_database_url, validate_staging_database
 from .models import GmailConnection, GmailMessageRecord, GmailOAuthState
 
 log = logging.getLogger("agisnet.email.key_rotation")
@@ -99,7 +99,8 @@ def reencrypt_email_data(
             cipher,
         )
         if account_changed:
-            assert account is not None
+            if account is None:
+                raise ValueError("Missing encrypted account during key rotation")
             account_plaintext = cipher.decrypt(account, associated_data=f"gmail-connection:{row.id}:account-email")
             row.account_email_ciphertext = account
             row.account_email_fingerprint = cipher.fingerprint(account_plaintext, purpose="gmail-account")
@@ -150,6 +151,9 @@ def main() -> None:
     settings = get_settings()
     if not settings.database_url:
         raise SystemExit("Gmail database configuration is incomplete")
+    if settings.env == "staging":
+        validate_staging_database(normalize_database_url(settings.database_url.get_secret_value()),
+                                  settings.staging_database_host, settings.staging_database_name)
     cipher = EmailTokenCipher.from_settings(settings)
     engine = create_database_engine(settings.database_url.get_secret_value())
     try:

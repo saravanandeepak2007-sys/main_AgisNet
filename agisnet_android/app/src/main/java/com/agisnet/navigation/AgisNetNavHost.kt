@@ -247,7 +247,10 @@ fun AgisNetNavHost(
                 )
             }
             composable(Destination.GMAIL_PROTECTION.route) {
-                GmailProtectionRoute(onBack = { navTo(Destination.HOME) })
+                GmailProtectionRoute(
+                    onBack = { navTo(Destination.HOME) },
+                    onOpenSettings = { navTo(Destination.SETTINGS) },
+                )
             }
         }
     }

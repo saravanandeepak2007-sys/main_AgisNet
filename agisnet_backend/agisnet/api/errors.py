@@ -15,6 +15,7 @@ MESSAGES: Dict[str, str] = {
     "rate_limited": "Too many requests. Try again later.",
     "busy": "The server is busy. Try again shortly.",
     "auth_not_configured": "The server is not configured to accept requests yet.",
+    "gmail_not_configured": "Gmail is not enabled on this server. An operator must complete the Gmail service configuration.",
     "not_found": "Not found.",
     "method_not_allowed": "Method not allowed.",
     "internal_error": "Something went wrong. Nothing was stored.",

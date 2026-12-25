@@ -6,18 +6,19 @@ Rules enforced here
     key cannot leak it into a traceback or a log.
   * A blank key means "provider not configured" (later: result UNKNOWN, never "safe").
     Obvious placeholders ("your_key_here", "changeme", "<key>") are rejected loudly.
-  * ``AGISNET_ENV=prod`` additionally requires a strong app-token secret and forbids DEBUG logs.
+  * ``AGISNET_ENV=prod`` and ``AGISNET_ENV=staging`` require a strong app-token secret and forbid DEBUG logs.
   * Secrets are read from real environment variables first, then from an optional ``.env`` file
     that lives next to ``pyproject.toml`` and is git-ignored.
 """
 from __future__ import annotations
 
+import os
 import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .fingerprint import configure_fingerprint_key
@@ -35,7 +36,7 @@ PROVIDER_KEY_FIELDS: Dict[str, str] = {
 EMAIL_SECRET_FIELDS = (
     "database_url", "email_token_encryption_key", "email_token_encryption_keys", "google_oauth_client_secret",
 )
-SECRET_FIELDS = tuple(PROVIDER_KEY_FIELDS.values()) + ("app_token_secret",) + EMAIL_SECRET_FIELDS
+SECRET_FIELDS = tuple(PROVIDER_KEY_FIELDS.values()) + ("gemini_api_key", "google_safe_browsing_api_key", "app_token_secret") + EMAIL_SECRET_FIELDS
 
 _PLACEHOLDER = re.compile(
     r"^(?:your[\w\-]*|changeme|change[-_]me|replace[-_]?me|todo|none|null|xxx+|\*+|<.*>|\.\.\.+|example|test|secret|password)$",
@@ -55,7 +56,7 @@ class Settings(BaseSettings):
     )
 
     # --- runtime -------------------------------------------------------------------------
-    env: Literal["dev", "test", "prod"] = "dev"
+    env: Literal["dev", "test", "staging", "prod"] = "dev"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: Literal["text", "json"] = "text"
     log_file: Optional[Path] = None
@@ -76,10 +77,26 @@ class Settings(BaseSettings):
     web_risk_api_key: Optional[SecretStr] = None
     urlhaus_auth_key: Optional[SecretStr] = None
     urlscan_api_key: Optional[SecretStr] = None
+    # Existing private .env names are unprefixed. Accept both those names and prefixed deployment names.
+    gemini_api_key: Optional[SecretStr] = Field(default=None, validation_alias=AliasChoices("GEMINI_API_KEY", "AGISNET_GEMINI_API_KEY", "gemini_api_key"))
+    google_safe_browsing_api_key: Optional[SecretStr] = Field(
+        default=None, validation_alias=AliasChoices("GOOGLE_SAFE_BROWSING_API_KEY", "AGISNET_GOOGLE_SAFE_BROWSING_API_KEY", "google_safe_browsing_api_key")
+    )
+    web_risk_enabled: bool = False
+    urlhaus_enabled: bool = False
+    virustotal_enabled: bool = False
+    urlscan_enabled: bool = False
+    safe_browsing_enabled: bool = False
+    gemini_enabled: bool = False
+    gemini_model: str = Field(default="gemini-4-hydrogen", min_length=1, max_length=80)
     app_token_secret: Optional[SecretStr] = None
 
     # --- Gmail integration. Disabled unless the full configuration is present ---------------------
     database_url: Optional[SecretStr] = None
+    staging_backend_origin: Optional[str] = None
+    staging_database_host: Optional[str] = None
+    staging_database_name: Optional[str] = None
+    staging_google_project_id: Optional[str] = None
     email_token_encryption_key: Optional[SecretStr] = None
     email_token_encryption_keys: Optional[SecretStr] = None
     email_token_encryption_active_key_id: str = "legacy"
@@ -87,9 +104,12 @@ class Settings(BaseSettings):
     google_oauth_client_secret: Optional[SecretStr] = None
     google_oauth_redirect_uri: Optional[str] = None
     google_pubsub_topic: Optional[str] = None
+    google_pubsub_subscription: Optional[str] = None
     google_pubsub_audience: Optional[str] = None
     google_pubsub_service_account: Optional[str] = None
     email_webhook_public_url: Optional[str] = None
+    # Message bodies remain unreadable unless an operator explicitly enables this deployment gate.
+    email_body_analysis_enabled: bool = False
     email_max_messages_per_sync: int = Field(default=100, ge=1, le=500)
     email_sync_retention_days: int = Field(default=30, ge=1, le=365)
 
@@ -165,12 +185,12 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def _prod_guards(self) -> "Settings":
-        if self.env == "prod":
+    def _deployment_guards(self) -> "Settings":
+        if self.env in {"prod", "staging"}:
             if self.app_token_secret is None or len(self.app_token_secret.get_secret_value()) < 32:
-                raise ValueError("AGISNET_APP_TOKEN_SECRET (>= 32 chars) is required when AGISNET_ENV=prod")
+                raise ValueError("AGISNET_APP_TOKEN_SECRET (>= 32 chars) is required when AGISNET_ENV=prod or staging")
             if self.log_level == "DEBUG":
-                raise ValueError("AGISNET_LOG_LEVEL=DEBUG is not allowed when AGISNET_ENV=prod")
+                raise ValueError("AGISNET_LOG_LEVEL=DEBUG is not allowed when AGISNET_ENV=prod or staging")
         if self.total_deadline_seconds < self.provider_timeout_seconds:
             raise ValueError("total_deadline_seconds must be >= provider_timeout_seconds")
         return self
@@ -183,6 +203,7 @@ class Settings(BaseSettings):
             self.google_oauth_client_secret,
             self.google_oauth_redirect_uri,
             self.google_pubsub_topic,
+            self.env != "staging" or self.google_pubsub_subscription,
             self.google_pubsub_audience,
             self.google_pubsub_service_account,
             self.email_webhook_public_url,
@@ -224,6 +245,12 @@ class Settings(BaseSettings):
             "log_to_file": self.log_file is not None,
             "ml_project_root_set": self.ml_project_root is not None,
             "url_ml_enabled": self.url_ml_enabled,
+            "safe_browsing_enabled": self.safe_browsing_enabled,
+            "web_risk_enabled": self.web_risk_enabled,
+            "urlhaus_enabled": self.urlhaus_enabled,
+            "virustotal_enabled": self.virustotal_enabled,
+            "urlscan_enabled": self.urlscan_enabled,
+            "gemini_enabled": self.gemini_enabled,
             "url_ml_model_dir_set": self.url_ml_model_dir is not None,
             "providers_configured": self.configured_providers(),
             "app_token_secret_set": self.app_token_secret is not None,
@@ -250,7 +277,12 @@ def _activate(settings: Settings) -> Settings:
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return _activate(Settings())
+    if os.getenv("AGISNET_ENV", "").strip().lower() == "staging":
+        return _activate(Settings(_env_file=None))
+    settings = Settings()
+    if settings.env == "staging" or settings.staging_backend_origin:
+        raise ValueError("Export AGISNET_ENV=staging and isolated staging settings explicitly")
+    return _activate(settings)
 
 
 def reset_settings_cache() -> None:

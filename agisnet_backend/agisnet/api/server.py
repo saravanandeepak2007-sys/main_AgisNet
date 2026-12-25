@@ -1,4 +1,4 @@
-"""Launcher: ``python -m agisnet.api.server``. Local runs use loopback; production binds to all interfaces.
+"""Launcher: ``python -m agisnet.api.server``. Local runs use loopback; deployed environments bind to all interfaces.
 
 This server does NOT terminate TLS.
 
@@ -14,7 +14,7 @@ import os
 def resolve_server_host(
     configured_host: str, environment: str, render_port: str | None = None
 ) -> str:
-    if environment == "prod" or render_port is not None:
+    if environment in {"prod", "staging"} or render_port is not None:
         return "0.0.0.0"
     return configured_host
 

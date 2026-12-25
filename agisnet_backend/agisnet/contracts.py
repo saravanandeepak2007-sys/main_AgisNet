@@ -49,12 +49,14 @@ class ConfidenceLevel(str, Enum):
 
 class SignalSource(str, Enum):
     WEB_RISK = "web_risk"
+    SAFE_BROWSING = "safe_browsing"
     VIRUSTOTAL = "virustotal"
     URLHAUS = "urlhaus"
     URLSCAN = "urlscan"
     URL_ML = "url_ml"
     MESSAGE_RULES = "message_rules"
     TEXT_ML = "text_ml"  # reserved: no SMS/text model exists yet
+    GEMINI = "gemini"
 
 
 class SourceGroup(str, Enum):
@@ -65,11 +67,13 @@ class SourceGroup(str, Enum):
 
 SOURCE_GROUP: Dict[SignalSource, SourceGroup] = {
     SignalSource.WEB_RISK: SourceGroup.THREAT_INTEL,
+    SignalSource.SAFE_BROWSING: SourceGroup.THREAT_INTEL,
     SignalSource.VIRUSTOTAL: SourceGroup.THREAT_INTEL,
     SignalSource.URLHAUS: SourceGroup.THREAT_INTEL,
     SignalSource.URLSCAN: SourceGroup.THREAT_INTEL,
     SignalSource.URL_ML: SourceGroup.ML,
     SignalSource.TEXT_ML: SourceGroup.ML,
+    SignalSource.GEMINI: SourceGroup.ML,
     SignalSource.MESSAGE_RULES: SourceGroup.RULES,
 }
 
@@ -95,6 +99,7 @@ class ProviderVerdict(str, Enum):
     UNAVAILABLE = "unavailable"
     NOT_CONFIGURED = "not_configured"
     SKIPPED_PRIVACY = "skipped_privacy"  # deliberately not sent to a public scanner
+    DISABLED = "disabled"  # operator opted out; not a check failure and not evidence of safety
 
     @property
     def answered(self) -> bool:
@@ -102,7 +107,7 @@ class ProviderVerdict(str, Enum):
 
     @property
     def is_failure(self) -> bool:
-        return not self.answered
+        return not self.answered and self is not ProviderVerdict.DISABLED
 
     @property
     def is_negative(self) -> bool:

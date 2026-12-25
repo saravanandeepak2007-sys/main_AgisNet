@@ -178,7 +178,11 @@ class AgisNetDatabaseMigration2To3Test {
             AgisNetDatabase::class.java,
             testDbName,
         )
-            .addMigrations(AgisNetDatabase.MIGRATION_1_2, AgisNetDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AgisNetDatabase.MIGRATION_1_2, AgisNetDatabase.MIGRATION_2_3,
+                AgisNetDatabase.MIGRATION_3_4, AgisNetDatabase.MIGRATION_4_5,
+                AgisNetDatabase.MIGRATION_5_6,
+            )
             .build()
 
         try {

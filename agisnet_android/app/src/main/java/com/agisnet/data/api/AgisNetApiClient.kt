@@ -1,5 +1,6 @@
 package com.agisnet.data.api
 
+import com.agisnet.BuildConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.android.Android
@@ -34,6 +35,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 class AgisNetApiClient(engine: HttpClientEngine? = null) : AutoCloseable {
+    private val pinnedOrigin = BuildConfig.BACKEND_BASE_URL.takeIf { BuildConfig.STAGING && engine == null }
+
+    private fun checkedOrigin(value: String): String = value.trimEnd('/').also {
+        require(pinnedOrigin == null || it == pinnedOrigin) { "Invalid staging backend URL" }
+    }
+
     private val jsonParser = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
@@ -80,15 +87,33 @@ class AgisNetApiClient(engine: HttpClientEngine? = null) : AutoCloseable {
     suspend fun getGmailConnections(baseUrl: String, token: String): GmailConnectionListDto =
         gmailRequest(baseUrl, token, HttpMethod.Get, "/v1/email/connections")
 
+    suspend fun setGmailFullContentConsent(baseUrl: String, token: String, id: String, enabled: Boolean): GmailConnectionDto =
+        gmailRequest(baseUrl, token, HttpMethod.Put,
+            "/v1/email/connections/${safeConnectionId(id)}/full-content-consent", buildJsonObject { put("enabled", enabled) })
+
     suspend fun setGmailCloudConsent(baseUrl: String, token: String, id: String, enabled: Boolean): GmailConnectionDto =
         gmailRequest(baseUrl, token, HttpMethod.Put,
             "/v1/email/connections/${safeConnectionId(id)}/cloud-analysis-consent", buildJsonObject { put("enabled", enabled) })
 
+    suspend fun setGmailExternalUrlConsent(baseUrl: String, token: String, id: String, enabled: Boolean): GmailConnectionDto =
+        gmailRequest(baseUrl, token, HttpMethod.Put,
+            "/v1/email/connections/${safeConnectionId(id)}/external-url-analysis-consent", buildJsonObject { put("enabled", enabled) })
+
     suspend fun syncGmail(baseUrl: String, token: String, id: String): GmailSyncResponseDto =
         gmailRequest(baseUrl, token, HttpMethod.Post, "/v1/email/connections/${safeConnectionId(id)}/sync")
 
-    suspend fun getGmailMessages(baseUrl: String, token: String, id: String): GmailMessageListDto =
-        gmailRequest(baseUrl, token, HttpMethod.Get, "/v1/email/connections/${safeConnectionId(id)}/messages")
+    suspend fun getGmailMessages(baseUrl: String, token: String, id: String, pageToken: String? = null): GmailMessageListDto =
+        gmailRequest(baseUrl, token, HttpMethod.Get,
+            "/v1/email/connections/${safeConnectionId(id)}/messages" +
+                (pageToken?.let { "?page_token=${java.net.URLEncoder.encode(it, Charsets.UTF_8.name())}" } ?: ""))
+
+    suspend fun analyzeGmailMessage(baseUrl: String, token: String, connectionId: String, messageId: String): GmailMessageDto =
+        gmailRequest<GmailMessageDto>(baseUrl, token, HttpMethod.Post,
+            "/v1/email/connections/${safeConnectionId(connectionId)}/messages/${safeMessageId(messageId)}/analyze").also {
+            if (it.id != messageId || (it.analysisStatus == "completed") != (it.analysisResult != null)) {
+                throw InvalidBackendResponseException()
+            }
+        }
 
     suspend fun disconnectGmail(baseUrl: String, token: String, id: String): GmailDisconnectResponseDto =
         gmailRequest(baseUrl, token, HttpMethod.Delete, "/v1/email/connections/${safeConnectionId(id)}")
@@ -100,7 +125,7 @@ class AgisNetApiClient(engine: HttpClientEngine? = null) : AutoCloseable {
         path: String,
         body: JsonObject? = null,
     ): T {
-        val response = client.request("${baseUrl.trimEnd('/')}$path") {
+        val response = client.request("${checkedOrigin(baseUrl)}$path") {
             this.method = method
             header(HttpHeaders.Authorization, "Bearer $token")
             if (body != null) {
@@ -129,12 +154,17 @@ class AgisNetApiClient(engine: HttpClientEngine? = null) : AutoCloseable {
         return id
     }
 
+    private fun safeMessageId(id: String): String {
+        require(id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Invalid Gmail message id" }
+        return id
+    }
+
     private suspend fun performAnalysis(
         baseUrl: String,
         token: String,
         request: AnalyzeRequestDto,
     ): AnalysisResponseDto {
-        val response = client.post("${baseUrl.trimEnd('/')}/v1/analyze") {
+        val response = client.post("${checkedOrigin(baseUrl)}/v1/analyze") {
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(request)

@@ -49,7 +49,8 @@ class _FakeTransport:
 
 
 def _settings() -> Settings:
-    return Settings(_env_file=None, env="dev", **_FAKE_KEYS)
+    return Settings(_env_file=None, env="dev", web_risk_enabled=True, urlhaus_enabled=True,
+                    virustotal_enabled=True, urlscan_enabled=True, **_FAKE_KEYS)
 
 
 def _normalise(body: Any) -> Any:
@@ -96,7 +97,13 @@ def _error_example(code: str) -> Dict[str, Any]:
 def build_files() -> Dict[str, str]:
     settings = _settings()
     app = create_app(settings)
-    files: Dict[str, Any] = {"openapi.v1.json": app.openapi()}
+    openapi = app.openapi()
+    # Pydantic's generated schema varies across versions for enum-keyed Dict fields. Pin the
+    # key restriction so clients validate category_scores consistently with RiskCategory.
+    category_scores = openapi.get("components", {}).get("schemas", {}).get("AnalysisResult", {}).get("properties", {}).get("category_scores")
+    if isinstance(category_scores, dict):
+        category_scores["propertyNames"] = {"$ref": "#/components/schemas/RiskCategory"}
+    files: Dict[str, Any] = {"openapi.v1.json": openapi}
     files["examples/analyze_plain_chat_low.json"] = _analyze_example(
         "plain", "A harmless message. Low risk, but note low_risk_assurance: it is never 'safe'.", "down", "Are we still meeting for lunch tomorrow at one?")
     files["examples/analyze_otp_request_no_link.json"] = _analyze_example(

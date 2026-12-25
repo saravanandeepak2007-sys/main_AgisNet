@@ -34,7 +34,12 @@ class GmailConnection(Base):
     sync_status: Mapped[str] = mapped_column(String(24), nullable=False, default="idle")
     last_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error_code: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    full_content_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Consent to transmit message text to the optional Gemini provider. Kept as the
+    # existing column/API name for compatibility; it no longer controls Gmail reads.
     cloud_analysis_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # External URL reputation providers receive extracted URLs, independently of Gemini.
+    external_url_analysis_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     consent_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

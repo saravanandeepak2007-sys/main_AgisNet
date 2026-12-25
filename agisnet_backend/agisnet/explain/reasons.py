@@ -28,6 +28,9 @@ def _r(sev, title, msg, action=None, cat=None) -> ReasonInfo:
 CATALOG: Dict[str, ReasonInfo] = {
     # ---- threat-intelligence evidence ----
     "WEB_RISK_LISTED": _r(S.RISK, "Link flagged by Google", "Google's Web Risk list flags this link as dangerous (for example phishing or malware).", "Do not open the link.", C.MALICIOUS_URL),
+    "SAFE_BROWSING_LISTED": _r(S.RISK, "Link flagged by Google Safe Browsing", "Google Safe Browsing reported a threat-list match for this link. External threat information can be stale or inaccurate.", "Do not open the link.", C.MALICIOUS_URL),
+    "GEMINI_MEDIUM_RISK": _r(S.WARNING, "AI found possible scam signs", "Gemini's advisory analysis found possible scam indicators. AI results can be wrong and are not a verified threat finding.", "Verify the message through an official channel.", C.PHISHING),
+    "GEMINI_HIGH_RISK": _r(S.WARNING, "AI flagged possible fraud signs", "Gemini's advisory analysis found strong fraud indicators. AI results can be wrong and are not a verified threat finding.", "Verify the message through an official channel.", C.PHISHING),
     "URLHAUS_LISTED": _r(S.RISK, "Link on a malware blocklist", "The link appears on URLhaus, a database of web addresses used to spread malware.", "Do not open the link.", C.MALICIOUS_URL),
     "VT_MULTI_ENGINE_FLAGGED": _r(S.RISK, "Link flagged by security engines", "Several independent security engines on VirusTotal flag this link as harmful.", "Do not open the link.", C.MALICIOUS_URL),
     "VT_FEW_ENGINES_FLAGGED": _r(S.WARNING, "Link flagged by a few engines", "A small number of security engines flag this link. This can be a real threat or a false alarm.", "Avoid the link unless you are sure who sent it.", C.MALICIOUS_URL),

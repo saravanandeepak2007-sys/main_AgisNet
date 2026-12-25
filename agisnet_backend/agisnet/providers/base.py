@@ -34,6 +34,7 @@ class ProviderOutcome:
 
 @dataclass(frozen=True)
 class ClientConfig:
+    enabled: bool = True
     timeout: float = 4.0
     retry: RetryPolicy = field(default_factory=RetryPolicy)
     breaker_failures: int = 5
@@ -124,6 +125,8 @@ class ThreatIntelClient:
             return self._fail(ProviderVerdict.UNKNOWN, "invalid_input")
         if self._secret() is None:
             return self._fail(ProviderVerdict.NOT_CONFIGURED, "no_api_key")
+        if not self.config.enabled:
+            return self._fail(ProviderVerdict.DISABLED, "provider_disabled")
         share = result.share
         if share.status == ShareStatus.SKIPPED or not share.scan_url or (self.submit_type and not share.submit_allowed):
             return self._fail(ProviderVerdict.SKIPPED_PRIVACY, "privacy_policy")

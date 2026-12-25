@@ -54,6 +54,8 @@ ERROR_CATALOGUE: Dict[str, ErrorSpec] = {s.code: s for s in (
               client_action="The server is at capacity. Wait Retry-After seconds, then retry."),
     ErrorSpec(code="auth_not_configured", statuses=[503], retryable=True,
               client_action="The server is not ready for requests. Retry later with backoff; this is not the user's fault."),
+    ErrorSpec(code="gmail_not_configured", statuses=[503], retryable=False,
+              client_action="Gmail is unavailable on this server. An operator must complete Gmail configuration; retry only after that is confirmed."),
     ErrorSpec(code="not_found", statuses=[404], retryable=False, client_action="Wrong path. Use the documented /v1 endpoints."),
     ErrorSpec(code="method_not_allowed", statuses=[405], retryable=False, client_action="Wrong HTTP method for this path (see the Allow header)."),
     ErrorSpec(code="internal_error", statuses=[500], retryable=True,
@@ -122,6 +124,7 @@ VERDICT_MEANING = {
     "clean": "answered: analysed and nothing found (not a guarantee)", "not_listed": "answered: absent from the source's list (NOT proof of safety)",
     "unknown": "no answer", "error": "no answer", "timeout": "no answer", "rate_limited": "no answer", "unavailable": "no answer",
     "not_configured": "no answer: server has no credentials for this source", "skipped_privacy": "not asked, to protect the user's privacy",
+    "disabled": "not checked: provider is disabled by operator configuration",
 }
 
 
@@ -176,7 +179,15 @@ def build_openapi(app: Any) -> Dict[str, Any]:
     # The handler reads the body itself (after authentication and rate limiting), so FastAPI cannot see the request schema.
     # Without it an Android code generator would have no request type. Declare it explicitly.
     req_schema = AnalyzeRequest.model_json_schema(ref_template="#/components/schemas/{model}")
+    request_defs = req_schema.get("$defs", {})
+    for name, definition in request_defs.items():
+        comps.setdefault("schemas", {})[name] = definition
     comps.setdefault("schemas", {})["AnalyzeRequest"] = {k: v for k, v in req_schema.items() if k != "$defs"}
+    if "StructuredEmail" in request_defs:
+        email_schema = comps["schemas"]["AnalyzeRequest"]["properties"]["email"]
+        for alternative in email_schema.get("anyOf", []):
+            if alternative.get("$ref") == "#/$defs/StructuredEmail":
+                alternative["$ref"] = "#/components/schemas/StructuredEmail"
     post = schema.get("paths", {}).get(API_PREFIX + "/analyze", {}).get("post")
     if post is not None:
         post["requestBody"] = {"required": True, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AnalyzeRequest"}}}}
